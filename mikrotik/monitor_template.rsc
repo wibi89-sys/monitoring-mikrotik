@@ -1,6 +1,10 @@
 # ==============================================================================
-# MikroTik RouterOS v7.18+ Monitoring Ingest Script
-# Paste ke Winbox -> New Terminal (sesuaikan interface WAN & daftar ISP)
+# MikroTik RouterOS v7.18+ Monitoring Ingest Script (Auto-Detect WAN / ISP)
+# Paste ke Winbox -> New Terminal
+# Script ini otomatis mendeteksi interface WAN/ISP dari:
+#   1) Default route (0.0.0.0/0) di /ip route
+#   2) Member Interface List "WAN" (/interface list member)
+# Interface LAN (ether3/bridge/dll.) tidak akan terbaca sebagai ISP.
 # ==============================================================================
 
 /system script remove [find name="monitoring-mikrotik-ingest"]
@@ -9,20 +13,15 @@
     :local apiUrl "https://DOMAIN_HOSTING/api/ingest"
     :local apiToken "YOUR_ROUTER_API_TOKEN"
 
-    # --- Interface WAN utama untuk monitor traffic ---
-    :local wanIface "ether1"
+    # --- Interface WAN utama untuk traffic ("auto" = pilih otomatis dari jalur WAN aktif) ---
+    :local wanIface "auto"
 
-    # --- Daftar Multi-ISP: {label; interface; vrf-atau-table; ping-target} ---
-    # Catatan RouterOS v7:
-    # - Gunakan "main" untuk jalur internet utama (default routing table).
-    # - Untuk ISP tambahan, isi nama VRF (jika pakai /ip vrf) atau nama routing-table
-    #   (script akan otomatis mencoba vrf= lalu fallback ke src-address interface).
-    # - Hapus baris ISP yang tidak dipakai agar tidak terbaca DOWN.
-    :local ispList {
-        {"ISP-1"; "ether1"; "main"; "8.8.8.8"};
-        {"ISP-2"; "ether2"; "to-isp2"; "1.1.1.1"};
-        {"ISP-3"; "ether3"; "to-isp3"; "9.9.9.9"}
-    }
+    # --- IP target ping default untuk cek koneksi internet tiap ISP ---
+    :local defaultPingTarget "8.8.8.8"
+
+    # --- Opsional: Override manual jika perlu {label; interface; vrf-atau-table; ping-target} ---
+    # Biarkan kosong {} untuk deteksi otomatis WAN/ISP.
+    :local manualIspList {}
 
     # --- Ambil Resource Sistem ---
     :local res [/system resource get]
@@ -41,35 +40,51 @@
         :set serialNumber "N/A"
     }
 
-    # --- Ambil Traffic WAN (bps) ---
-    :local wanRxBps 0
-    :local wanTxBps 0
-    :do {
-        :local traffic [/interface monitor-traffic $wanIface once as-value]
-        :set wanRxBps ($traffic->"rx-bits-per-second")
-        :set wanTxBps ($traffic->"tx-bits-per-second")
-    } on-error={}
-
-    # --- Helper Ping Multi-ISP (kompatibel RouterOS v7.18+) ---
-    :local ispJson ""
-    :local firstIsp true
-
-    :foreach isp in=$ispList do={
-        :local label ($isp->0)
-        :local iface ($isp->1)
-        :local rtable ($isp->2)
-        :local target ($isp->3)
-
+    # --- Helper: Probe 1 ISP dan kembalikan JSON object ---
+    :local probeIsp do={
         :local received 0
         :local totalMs 0
         :local pingStatus "down"
         :local latencyJson "null"
         :local results ({})
+        :local effectiveTarget $target
 
         :if ($rtable = "main" || $rtable = "") do={
-            :do {
-                :set results [/ping $target count=3 as-value]
-            } on-error={}
+            :if ($isActive = true) do={
+                :do {
+                    :set results [/ping $target count=3 as-value]
+                } on-error={}
+            } else={
+                # Jalur cadangan / WAN list tanpa default route aktif: cek status link interface & gateway
+                :local ifRunning false
+                :do {
+                    :local ifId [:pick [/interface find name=$iface] 0]
+                    :if ([:typeof $ifId] = "id") do={
+                        :set ifRunning ([/interface get $ifId running] = true)
+                    }
+                } on-error={}
+
+                :if ($ifRunning = true) do={
+                    :if ([:len $gwIp] > 0) do={
+                        :set effectiveTarget $gwIp
+                        :do {
+                            :set results [/ping $gwIp count=3 as-value]
+                        } on-error={}
+                    } else={
+                        # Coba cek gateway dari DHCP client jika ada
+                        :do {
+                            :local dhcpId [:pick [/ip dhcp-client find interface=$iface disabled=no] 0]
+                            :if ([:typeof $dhcpId] = "id") do={
+                                :local dhcpGw [:tostr [/ip dhcp-client get $dhcpId gateway]]
+                                :if ([:len $dhcpGw] > 0) do={
+                                    :set effectiveTarget $dhcpGw
+                                    :set results [/ping $dhcpGw count=3 as-value]
+                                }
+                            }
+                        } on-error={}
+                    }
+                }
+            }
         } else={
             :do {
                 :set results [/ping $target count=3 vrf=$rtable as-value]
@@ -120,13 +135,143 @@
             :set latencyJson [:tostr $avgMs]
         }
 
-        :if (!$firstIsp) do={
-            :set ispJson ($ispJson . ",")
+        :local gwJson ""
+        :if ([:len $gwIp] > 0) do={
+            :set gwJson (",\"gateway_ip\":\"" . $gwIp . "\"")
         }
-        :set firstIsp false
 
-        :set ispJson ($ispJson . "{\"label\":\"" . $label . "\",\"interface\":\"" . $iface . "\",\"ping_target\":\"" . $target . "\",\"latency_ms\":" . $latencyJson . ",\"status\":\"" . $pingStatus . "\"}")
+        :return ("{\"label\":\"" . $label . "\",\"interface\":\"" . $iface . "\"" . $gwJson . ",\"ping_target\":\"" . $effectiveTarget . "\",\"latency_ms\":" . $latencyJson . ",\"status\":\"" . $pingStatus . "\"}")
     }
+
+    # --- Helper: Ambil label dari comment interface (jika ada), fallback ke nama interface ---
+    :local getIfLabel do={
+        :local lbl $ifName
+        :do {
+            :local ifId [:pick [/interface find name=$ifName] 0]
+            :if ([:typeof $ifId] = "id") do={
+                :local cmt [:tostr [/interface get $ifId comment]]
+                :if ([:len $cmt] > 0) do={
+                    :set lbl $cmt
+                }
+            }
+        } on-error={}
+        :return $lbl
+    }
+
+    :local ispJson ""
+    :local firstIsp true
+    :local seenKeys "|"
+    :local detectedWanIface ""
+
+    :if ([:len $manualIspList] > 0) do={
+        :foreach isp in=$manualIspList do={
+            :local ifLabel ($isp->0)
+            :local ifName ($isp->1)
+            :local rtable ($isp->2)
+            :local target ($isp->3)
+            :if ([:len $detectedWanIface] = 0) do={
+                :set detectedWanIface $ifName
+            }
+            :local itemJson [$probeIsp label=$ifLabel iface=$ifName rtable=$rtable target=$target gwIp="" isActive=true]
+            :if (!$firstIsp) do={ :set ispJson ($ispJson . ",") }
+            :set firstIsp false
+            :set ispJson ($ispJson . $itemJson)
+        }
+    } else={
+        # 1) Deteksi dari default route 0.0.0.0/0
+        :local defRoutes ({})
+        :do {
+            :set defRoutes [/ip route print detail as-value where dst-address="0.0.0.0/0" disabled=no]
+        } on-error={}
+
+        :foreach rt in=$defRoutes do={
+            :local rtable [:tostr ($rt->"routing-table")]
+            :if ([:len $rtable] = 0) do={ :set rtable "main" }
+
+            :local immGw [:tostr ($rt->"immediate-gw")]
+            :local gwField [:tostr ($rt->"gateway")]
+            :local isActive (($rt->"active") = true)
+            :local rawGw $immGw
+            :if ([:len $rawGw] = 0) do={ :set rawGw $gwField }
+
+            :local commaPos [:find $rawGw ","]
+            :if ([:typeof $commaPos] = "num") do={
+                :set rawGw [:pick $rawGw 0 $commaPos]
+            }
+
+            :local ifName ""
+            :local gwIp ""
+            :local pctPos [:find $rawGw "%"]
+            :if ([:typeof $pctPos] = "num") do={
+                :set gwIp [:pick $rawGw 0 $pctPos]
+                :set ifName [:pick $rawGw ($pctPos + 1) [:len $rawGw]]
+            } else={
+                :if ([:len $rawGw] > 0) do={
+                    :local ifCheck [/interface find name=$rawGw]
+                    :if ([:len $ifCheck] > 0) do={
+                        :set ifName $rawGw
+                    }
+                }
+            }
+
+            :if ([:len $ifName] > 0 && [:pick $ifName 0 1] != "*" && $ifName != "lo") do={
+                :local dedupKey ("|" . $ifName . ":" . $rtable . "|")
+                :if ([:typeof [:find $seenKeys $dedupKey]] != "num") do={
+                    :set seenKeys ($seenKeys . $ifName . ":" . $rtable . "|")
+                    :if ([:len $detectedWanIface] = 0 && $isActive = true) do={
+                        :set detectedWanIface $ifName
+                    }
+                    :local ifLabel [$getIfLabel ifName=$ifName]
+                    :local itemJson [$probeIsp label=$ifLabel iface=$ifName rtable=$rtable target=$defaultPingTarget gwIp=$gwIp isActive=$isActive]
+                    :if (!$firstIsp) do={ :set ispJson ($ispJson . ",") }
+                    :set firstIsp false
+                    :set ispJson ($ispJson . $itemJson)
+                }
+            }
+        }
+
+        # 2) Tambahan deteksi dari Interface List "WAN" (jika ada interface WAN yang belum masuk dari route)
+        :local wanMembers ({})
+        :do {
+            :set wanMembers [/interface list member print as-value where list="WAN" disabled=no]
+        } on-error={}
+
+        :foreach wm in=$wanMembers do={
+            :local ifName [:tostr ($wm->"interface")]
+            :if ([:len $ifName] > 0 && [:pick $ifName 0 1] != "*" && $ifName != "lo") do={
+                :local alreadyHas [:find $seenKeys ("|" . $ifName . ":")]
+                :if ([:typeof $alreadyHas] != "num") do={
+                    :set seenKeys ($seenKeys . $ifName . ":main|")
+                    :if ([:len $detectedWanIface] = 0) do={
+                        :set detectedWanIface $ifName
+                    }
+                    :local ifLabel [$getIfLabel ifName=$ifName]
+                    :local itemJson [$probeIsp label=$ifLabel iface=$ifName rtable="main" target=$defaultPingTarget gwIp="" isActive=false]
+                    :if (!$firstIsp) do={ :set ispJson ($ispJson . ",") }
+                    :set firstIsp false
+                    :set ispJson ($ispJson . $itemJson)
+                }
+            }
+        }
+    }
+
+    # --- Tentukan interface WAN untuk monitor traffic ---
+    :if ($wanIface = "auto" || $wanIface = "") do={
+        :if ([:len $detectedWanIface] > 0) do={
+            :set wanIface $detectedWanIface
+        } else={
+            :set wanIface "ether1"
+        }
+    }
+
+    # --- Ambil Traffic WAN (bps) ---
+    :local wanRxBps 0
+    :local wanTxBps 0
+    :do {
+        :local traffic [/interface monitor-traffic $wanIface once as-value]
+        :set wanRxBps ($traffic->"rx-bits-per-second")
+        :set wanTxBps ($traffic->"tx-bits-per-second")
+    } on-error={}
 
     # --- Susun JSON Payload ---
     :local payload ("{\"board_name\":\"" . $boardName . "\",\"ros_version\":\"" . $rosVersion . "\",\"serial_number\":\"" . $serialNumber . "\",\"uptime\":\"" . $uptime . "\",\"cpu_load\":" . $cpuLoad . ",\"free_memory\":" . $freeMem . ",\"total_memory\":" . $totalMem . ",\"wan_rx_bps\":" . $wanRxBps . ",\"wan_tx_bps\":" . $wanTxBps . ",\"isps\":[" . $ispJson . "]}")

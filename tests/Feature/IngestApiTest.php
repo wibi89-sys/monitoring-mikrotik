@@ -129,4 +129,51 @@ class IngestApiTest extends TestCase
         $this->assertStringContainsString('ISP-1', $alert->message);
         Http::assertSentCount(1);
     }
+
+    public function test_ingest_prunes_stale_isps_no_longer_reported(): void
+    {
+        $token = Router::generateApiToken();
+        $router = Router::query()->create([
+            'router_name' => 'MikroTik-Clean',
+            'location' => 'NOC',
+            'api_token' => $token,
+            'status' => 'online',
+        ]);
+
+        RouterIsp::query()->create([
+            'router_id' => $router->id,
+            'isp_label' => 'ISP-3',
+            'interface_name' => 'ether3',
+            'ping_target' => '9.9.9.9',
+            'status' => 'down',
+        ]);
+
+        $this->withHeader('X-API-Token', $token)->postJson('/api/ingest', [
+            'uptime' => '1d01h',
+            'cpu_load' => 10,
+            'free_memory' => 500000000,
+            'total_memory' => 1000000000,
+            'wan_rx_bps' => 1000000,
+            'wan_tx_bps' => 500000,
+            'isps' => [
+                [
+                    'label' => 'ether1',
+                    'interface' => 'ether1',
+                    'ping_target' => '8.8.8.8',
+                    'latency_ms' => 12,
+                    'status' => 'up',
+                ],
+            ],
+        ])->assertStatus(200);
+
+        $this->assertDatabaseMissing('router_isps', [
+            'router_id' => $router->id,
+            'interface_name' => 'ether3',
+        ]);
+        $this->assertDatabaseHas('router_isps', [
+            'router_id' => $router->id,
+            'interface_name' => 'ether1',
+            'status' => 'up',
+        ]);
+    }
 }

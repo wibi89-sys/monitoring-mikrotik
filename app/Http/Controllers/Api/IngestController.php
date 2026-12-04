@@ -99,6 +99,20 @@ class IngestController extends Controller
                 );
             }
 
+            if ($request->has('isps') && is_array($validated['isps'] ?? null) && count($validated['isps']) > 0) {
+                $incomingKeys = collect($validated['isps'])
+                    ->map(fn (array $isp): string => $isp['label'].'|'.$isp['interface'])
+                    ->all();
+
+                $router->isps()
+                    ->get()
+                    ->each(function (RouterIsp $existing) use ($incomingKeys): void {
+                        if (! in_array($existing->isp_label.'|'.$existing->interface_name, $incomingKeys, true)) {
+                            $existing->delete();
+                        }
+                    });
+            }
+
             return $alerts;
         });
 
