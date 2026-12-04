@@ -231,7 +231,7 @@
     } else={
         :local wanMembers [:toarray ""]
         :do {
-            :set wanMembers [/interface list member print as-value where list="WAN" disabled=no]
+            :set wanMembers [/interface list member print as-value where list="WAN"]
         } on-error={}
 
         :if ([:len $wanMembers] > 0) do={
@@ -456,10 +456,10 @@
     # --- 5. Kirim ke Server (1x HTTPS fetch) & Sync Blokir dari Response JSON ---
     :local payload ("{\"board_name\":\"" . $boardName . "\",\"ros_version\":\"" . $rosVersion . "\",\"serial_number\":\"" . $serialNumber . "\",\"uptime\":\"" . $uptime . "\",\"cpu_load\":" . $cpuLoad . ",\"free_memory\":" . $freeMem . ",\"total_memory\":" . $totalMem . ",\"wan_rx_bps\":" . $wanRxBps . ",\"wan_tx_bps\":" . $wanTxBps . ",\"applied_blocked_ips\":[" . $appliedBlockedJson . "],\"isps\":[" . $ispJson . "],\"clients\":[" . $clientsJson . "]}")
 
-    :onerror fetchErr in={
+    :do {
         :local fetchRes [/tool fetch url=$apiUrl http-method=post http-header-field=("Content-Type: application/json,X-API-Token: " . $apiToken) http-data=$payload as-value output=user]
         :local respData [:tostr ($fetchRes->"data")]
-        :put ("monitoring-mikrotik: HTTP " . ($fetchRes->"status") . " (" . [:len $respData] . " bytes)")
+        :put ("monitoring-mikrotik: " . ($fetchRes->"status") . " (" . [:len $respData] . " bytes)")
         :if ([:len $respData] > 0) do={
             :do {
                 :local parsed [:deserialize from=json value=$respData]
@@ -490,9 +490,9 @@
                 }
             } on-error={}
         }
-    } do={
-        :put ("monitoring-mikrotik ERROR: " . $fetchErr)
-        :log warning ("monitoring-mikrotik: gagal kirim - " . $fetchErr)
+    } on-error={
+        :put "monitoring-mikrotik ERROR: gagal mengirim data ke server (cek koneksi / token / migrasi server)"
+        :log warning "monitoring-mikrotik: gagal mengirim metrik ke server"
     }
     }
 }
