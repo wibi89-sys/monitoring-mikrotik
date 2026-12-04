@@ -99,7 +99,7 @@ class IngestController extends Controller
                 );
             }
 
-            if ($request->has('isps') && is_array($validated['isps'] ?? null) && count($validated['isps']) > 0) {
+            if (array_key_exists('isps', $validated) && is_array($validated['isps']) && count($validated['isps']) > 0) {
                 $incomingKeys = collect($validated['isps'])
                     ->map(fn (array $isp): string => $isp['label'].'|'.$isp['interface'])
                     ->all();
