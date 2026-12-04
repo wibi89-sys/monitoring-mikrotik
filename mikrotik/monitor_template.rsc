@@ -1,9 +1,9 @@
 # ==============================================================================
-# MikroTik RouterOS v7.18+ Monitoring Ingest Script (Ringan / Low-CPU)
+# MikroTik RouterOS v7.18+ Monitoring Ingest Script (Optimized Low-CPU)
 # Fitur:
 #   - Auto-Detect WAN/ISP (Interface List "WAN" / Route 0.0.0.0/0)
-#   - Monitoring Client DHCP Leases + Sampling Koneksi/Domain (DNS Cache)
-#   - Auto-Blokir Client dari Dashboard via /ip firewall address-list
+#   - Monitoring Client DHCP Leases + Sampling Ringan Koneksi/Domain (DNS Cache)
+#   - Auto-Blokir Client via response POST /api/ingest (1x HTTPS fetch saja)
 # Paste ke Winbox -> New Terminal
 # ==============================================================================
 
@@ -11,7 +11,6 @@
 /system script add name="monitoring-mikrotik-ingest" policy=read,write,test,policy source={
     # --- Konfigurasi Server & Token ---
     :local apiUrl "https://DOMAIN_HOSTING/api/ingest"
-    :local blockedUrl "https://DOMAIN_HOSTING/api/blocked-clients"
     :local apiToken "YOUR_ROUTER_API_TOKEN"
 
     # --- Interface WAN utama untuk traffic ("auto" = pilih otomatis dari jalur WAN aktif) ---
@@ -21,22 +20,25 @@
     :local defaultPingTarget "8.8.8.8"
 
     # --- Monitoring Client DHCP Leases & Aktivitas (true/false) ---
+    # Ubah monitorClientActivity ke false jika router memiliki >3000 koneksi aktif bersamaan
     :local monitorClients true
     :local monitorClientActivity true
 
     # --- Opsional: Override manual {label; interface; vrf-atau-table; ping-target} ---
     :local manualIspList [:toarray ""]
 
-    # --- Helper: Bersihkan karakter kutip/backslash agar JSON selalu valid ---
+    # --- Helper O(1) Fast-Path: Bersihkan kutip/backslash hanya jika ada ---
     :local cleanStr do={
         :local s [:tostr $val]
+        :if ([:len $s] = 0) do={ :return "" }
+        :if ([:typeof [:find $s "\""]] != "num" && [:typeof [:find $s "\\"]] != "num") do={
+            :return $s
+        }
         :local out ""
-        :if ([:len $s] > 0) do={
-            :for i from=0 to=([:len $s] - 1) do={
-                :local ch [:pick $s $i ($i + 1)]
-                :if ($ch != "\"" && $ch != "\\") do={
-                    :set out ($out . $ch)
-                }
+        :for i from=0 to=([:len $s] - 1) do={
+            :local ch [:pick $s $i ($i + 1)]
+            :if ($ch != "\"" && $ch != "\\") do={
+                :set out ($out . $ch)
             }
         }
         :return $out
@@ -138,7 +140,6 @@
                 }
             }
 
-            # Jika ping via VRF/src-address gagal/timeout (mis. policy-routing mangle), cek gateway ISP langsung
             :if ($received = 0 && [:len $gwIp] > 0) do={
                 :set effectiveTarget $gwIp
                 :set results [:toarray ""]
@@ -186,42 +187,7 @@
         :return ("{\"label\":\"" . $label . "\",\"interface\":\"" . $iface . "\"" . $gwJson . ",\"ping_target\":\"" . $effectiveTarget . "\",\"latency_ms\":" . $latencyJson . ",\"status\":\"" . $pingStatus . "\"}")
     }
 
-    # --- 1. Sync daftar IP yang diblokir dari Dashboard ---
-    :local blockedCsv ""
-    :do {
-        :local blkRes [/tool fetch url=$blockedUrl http-method=get http-header-field=("X-API-Token: " . $apiToken) as-value output=user]
-        :set blockedCsv [:tostr ($blkRes->"data")]
-    } on-error={}
-
-    :local desiredBlocked [:toarray $blockedCsv]
-    :if ([:len $blockedCsv] = 0) do={
-        :set desiredBlocked [:toarray ""]
-    }
-
-    :do {
-        :foreach addrId in=[/ip firewall address-list find list="monitoring_blocked"] do={
-            :local curIp [:tostr [/ip firewall address-list get $addrId address]]
-            :local keep false
-            :foreach dIp in=$desiredBlocked do={
-                :if ($dIp = $curIp) do={ :set keep true }
-            }
-            :if ($keep = false) do={
-                /ip firewall address-list remove $addrId
-            }
-        }
-    } on-error={}
-
-    :foreach dIp in=$desiredBlocked do={
-        :if ([:len $dIp] > 0) do={
-            :do {
-                :if ([:len [/ip firewall address-list find list="monitoring_blocked" address=$dIp]] = 0) do={
-                    /ip firewall address-list add list="monitoring_blocked" address=$dIp comment="Blocked via monitoring-mikrotik"
-                }
-                /ip firewall connection remove [find src-address~("^" . $dIp . ":")]
-            } on-error={}
-        }
-    }
-
+    # --- 1. Kumpulkan IP yang sudah terblokir di address-list ---
     :local appliedBlockedJson ""
     :local firstBlk true
     :do {
@@ -374,21 +340,25 @@
         :set wanTxBps ($traffic->"tx-bits-per-second")
     } on-error={}
 
-    # --- 4. Monitoring Client DHCP Leases + Sampling Ringan Koneksi (Single-Pass, Low CPU) ---
+    # --- 4. Monitoring Client DHCP Leases + Sampling Ringan Koneksi (Maks 25 koneksi, DNS ter-cache) ---
     :local clientsJson ""
     :local firstClient true
 
     :if ($monitorClients = true) do={
-        # Ambil maksimal 60 koneksi TCP aktif sekali jalan (hanya jika CPU < 70%)
         :local connCountByIp [:toarray ""]
         :local connActsByIp [:toarray ""]
+        :local totalConns 0
+        :do {
+            :set totalConns [/ip firewall connection print count-only]
+        } on-error={}
 
-        :if ($monitorClientActivity = true && $cpuLoad < 70) do={
+        :if ($monitorClientActivity = true && $cpuLoad < 60 && $totalConns < 3000) do={
             :local connIds [:toarray ""]
             :do {
-                :set connIds [:pick [/ip firewall connection find protocol="tcp"] 0 60]
+                :set connIds [:pick [/ip firewall connection find] 0 25]
             } on-error={}
 
+            :local dnsMemo [:toarray ""]
             :local seenClientDst "|"
             :foreach cid in=$connIds do={
                 :do {
@@ -416,7 +386,6 @@
                         }
                         :set ($connCountByIp->$srcIp) ($prevCnt + 1)
 
-                        # Abaikan tujuan IP privat/lokal (10.x, 192.168.x, 127.x)
                         :local p1 [:pick $dstIp 0 3]
                         :local p2 [:pick $dstIp 0 8]
                         :if ($p1 != "10." && $p2 != "192.168." && $p1 != "127") do={
@@ -425,12 +394,17 @@
                                 :set seenClientDst ($seenClientDst . $srcIp . ">" . $dstIp . ":" . $dstPort . "|")
 
                                 :local domainName ""
-                                :do {
-                                    :local dnsId [:pick [/ip dns cache find where data=$dstIp type="A"] 0]
-                                    :if ([:typeof $dnsId] = "id") do={
-                                        :set domainName [$cleanStr val=[/ip dns cache get $dnsId name]]
-                                    }
-                                } on-error={}
+                                :if ([:typeof ($dnsMemo->$dstIp)] = "str") do={
+                                    :set domainName ($dnsMemo->$dstIp)
+                                } else={
+                                    :do {
+                                        :local dnsId [:pick [/ip dns cache find where data=$dstIp type="A"] 0]
+                                        :if ([:typeof $dnsId] = "id") do={
+                                            :set domainName [$cleanStr val=[/ip dns cache get $dnsId name]]
+                                        }
+                                    } on-error={}
+                                    :set ($dnsMemo->$dstIp) $domainName
+                                }
 
                                 :local curJson ""
                                 :if ([:typeof ($connActsByIp->$srcIp)] = "str") do={
@@ -484,11 +458,42 @@
         }
     }
 
-    # --- 5. Susun JSON Payload & Kirim ke Server ---
+    # --- 5. Kirim ke Server (1x HTTPS fetch) & Sync Blokir dari Response JSON ---
     :local payload ("{\"board_name\":\"" . $boardName . "\",\"ros_version\":\"" . $rosVersion . "\",\"serial_number\":\"" . $serialNumber . "\",\"uptime\":\"" . $uptime . "\",\"cpu_load\":" . $cpuLoad . ",\"free_memory\":" . $freeMem . ",\"total_memory\":" . $totalMem . ",\"wan_rx_bps\":" . $wanRxBps . ",\"wan_tx_bps\":" . $wanTxBps . ",\"applied_blocked_ips\":[" . $appliedBlockedJson . "],\"isps\":[" . $ispJson . "],\"clients\":[" . $clientsJson . "]}")
 
     :do {
-        /tool fetch url=$apiUrl http-method=post http-header-field=("Content-Type: application/json,X-API-Token: " . $apiToken) http-data=$payload output=none
+        :local fetchRes [/tool fetch url=$apiUrl http-method=post http-header-field=("Content-Type: application/json,X-API-Token: " . $apiToken) http-data=$payload as-value output=user]
+        :local respData [:tostr ($fetchRes->"data")]
+        :if ([:len $respData] > 0) do={
+            :do {
+                :local parsed [:deserialize from=json value=$respData]
+                :local desiredBlocked ($parsed->"blocked_ips")
+                :if ([:typeof $desiredBlocked] != "array") do={
+                    :set desiredBlocked [:toarray ""]
+                }
+
+                :foreach addrId in=[/ip firewall address-list find list="monitoring_blocked"] do={
+                    :local curIp [:tostr [/ip firewall address-list get $addrId address]]
+                    :local keep false
+                    :foreach dIp in=$desiredBlocked do={
+                        :if ([:tostr $dIp] = $curIp) do={ :set keep true }
+                    }
+                    :if ($keep = false) do={
+                        /ip firewall address-list remove $addrId
+                    }
+                }
+
+                :foreach dIp in=$desiredBlocked do={
+                    :local bIp [:tostr $dIp]
+                    :if ([:len $bIp] > 0) do={
+                        :if ([:len [/ip firewall address-list find list="monitoring_blocked" address=$bIp]] = 0) do={
+                            /ip firewall address-list add list="monitoring_blocked" address=$bIp comment="Blocked via monitoring-mikrotik"
+                        }
+                        /ip firewall connection remove [find src-address~("^" . $bIp . ":")]
+                    }
+                }
+            } on-error={}
+        }
     } on-error={
         :log warning "monitoring-mikrotik: gagal mengirim metrik ke server"
     }
