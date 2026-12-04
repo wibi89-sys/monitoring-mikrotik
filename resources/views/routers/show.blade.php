@@ -50,6 +50,65 @@
         </div>
     </div>
 
+    {{-- Summary KPI Cards --}}
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div class="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5">
+            <span class="text-xs font-medium uppercase tracking-wider text-zinc-400">CPU Load</span>
+            <div class="mt-2 flex items-baseline justify-between">
+                <p class="text-3xl font-bold text-cyan-400 tabular-nums">
+                    {{ $latestStats['cpu_load'] !== null ? $latestStats['cpu_load'].'%' : '-' }}
+                </p>
+                <span class="text-xs text-zinc-500">Realtime</span>
+            </div>
+            <div class="mt-3 w-full h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+                <div class="h-full rounded-full {{ ($latestStats['cpu_load'] ?? 0) >= 80 ? 'bg-rose-500' : (($latestStats['cpu_load'] ?? 0) >= 60 ? 'bg-amber-400' : 'bg-cyan-400') }}"
+                     style="width: {{ min(100, (int) ($latestStats['cpu_load'] ?? 0)) }}%"></div>
+            </div>
+        </div>
+
+        <div class="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5">
+            <span class="text-xs font-medium uppercase tracking-wider text-zinc-400">RAM Usage</span>
+            <div class="mt-2 flex items-baseline justify-between">
+                <p class="text-3xl font-bold text-indigo-400 tabular-nums">
+                    {{ $latestStats['ram_percent'] !== null ? $latestStats['ram_percent'].'%' : '-' }}
+                </p>
+                @if ($latestStats['total_memory_mb'] !== null)
+                    <span class="text-xs font-mono text-zinc-400">
+                        {{ $latestStats['used_memory_mb'] }} / {{ $latestStats['total_memory_mb'] }} MB
+                    </span>
+                @endif
+            </div>
+            <div class="mt-3 w-full h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+                <div class="h-full rounded-full {{ ($latestStats['ram_percent'] ?? 0) >= 85 ? 'bg-rose-500' : (($latestStats['ram_percent'] ?? 0) >= 65 ? 'bg-amber-400' : 'bg-indigo-400') }}"
+                     style="width: {{ min(100, (float) ($latestStats['ram_percent'] ?? 0)) }}%"></div>
+            </div>
+        </div>
+
+        <div class="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5">
+            <span class="text-xs font-medium uppercase tracking-wider text-zinc-400">Uptime</span>
+            <p class="mt-2 text-2xl font-bold font-mono text-white truncate">
+                {{ $latestStats['uptime'] ?? '-' }}
+            </p>
+            <p class="mt-2 text-xs text-zinc-500">
+                Last seen: {{ $router->last_seen?->diffForHumans() ?? 'Belum pernah' }}
+            </p>
+        </div>
+
+        <div class="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5">
+            <span class="text-xs font-medium uppercase tracking-wider text-zinc-400">Traffic WAN</span>
+            <div class="mt-2 space-y-1">
+                <div class="flex items-center justify-between text-sm">
+                    <span class="text-emerald-400 font-medium">↓ Download (RX)</span>
+                    <span class="font-mono text-white">{{ $latestStats['rx_formatted'] }}</span>
+                </div>
+                <div class="flex items-center justify-between text-sm">
+                    <span class="text-amber-400 font-medium">↑ Upload (TX)</span>
+                    <span class="font-mono text-white">{{ $latestStats['tx_formatted'] }}</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
     {{-- Charts --}}
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
         <div class="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5">
@@ -210,6 +269,8 @@
         const gridColor = 'rgba(63, 63, 70, 0.4)';
         const tickColor = '#a1a1aa';
 
+        const pointRadius = chartData.labels.length <= 3 ? 4 : 2;
+
         new window.Chart(document.getElementById('cpuRamChart'), {
             type: 'line',
             data: {
@@ -222,7 +283,7 @@
                         backgroundColor: 'rgba(34, 211, 238, 0.12)',
                         tension: 0.3,
                         fill: true,
-                        pointRadius: 2,
+                        pointRadius,
                     },
                     {
                         label: 'RAM Usage (%)',
@@ -231,15 +292,21 @@
                         backgroundColor: 'rgba(129, 140, 248, 0.12)',
                         tension: 0.3,
                         fill: true,
-                        pointRadius: 2,
+                        pointRadius,
                     },
                 ],
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+                interaction: { mode: 'index', intersect: false },
                 scales: {
-                    y: { min: 0, max: 100, grid: { color: gridColor }, ticks: { color: tickColor } },
+                    y: {
+                        min: 0,
+                        max: 100,
+                        grid: { color: gridColor },
+                        ticks: { color: tickColor, callback: (v) => v + '%' },
+                    },
                     x: { grid: { color: gridColor }, ticks: { color: tickColor, maxTicksLimit: 8 } },
                 },
                 plugins: { legend: { labels: { color: '#e4e4e7' } } },

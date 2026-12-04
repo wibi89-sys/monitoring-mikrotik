@@ -45,4 +45,38 @@ class RouterMetric extends Model
     {
         return $this->belongsTo(Router::class);
     }
+
+    public function ramUsagePercent(): float
+    {
+        if ($this->total_memory <= 0) {
+            return 0.0;
+        }
+
+        return round((($this->total_memory - $this->free_memory) / $this->total_memory) * 100, 1);
+    }
+
+    public function usedMemoryMb(): float
+    {
+        return round(($this->total_memory - $this->free_memory) / 1_048_576, 1);
+    }
+
+    public function totalMemoryMb(): float
+    {
+        return round($this->total_memory / 1_048_576, 1);
+    }
+
+    public static function formatBps(int $bps): string
+    {
+        if ($bps >= 1_000_000_000) {
+            return round($bps / 1_000_000_000, 2).' Gbps';
+        }
+        if ($bps >= 1_000_000) {
+            return round($bps / 1_000_000, 2).' Mbps';
+        }
+        if ($bps >= 1_000) {
+            return round($bps / 1_000, 1).' Kbps';
+        }
+
+        return $bps.' bps';
+    }
 }

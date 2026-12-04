@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Router;
 use App\Models\RouterIsp;
+use App\Models\RouterMetric;
 use Illuminate\Http\JsonResponse;
 use Illuminate\View\View;
 
@@ -32,9 +33,6 @@ class DashboardController extends Controller
 
         $routerRows = $routers->map(function (Router $router): array {
             $metric = $router->latestMetric;
-            $ramPercent = ($metric !== null && $metric->total_memory > 0)
-                ? round((($metric->total_memory - $metric->free_memory) / $metric->total_memory) * 100, 1)
-                : null;
 
             return [
                 'id' => $router->id,
@@ -47,10 +45,10 @@ class DashboardController extends Controller
                 'last_seen_human' => $router->last_seen?->diffForHumans() ?? 'Belum pernah',
                 'last_seen_iso' => $router->last_seen?->toIso8601String(),
                 'cpu_load' => $metric?->cpu_load,
-                'ram_percent' => $ramPercent,
+                'ram_percent' => $metric?->ramUsagePercent(),
                 'uptime' => $metric?->uptime,
-                'rx_formatted' => $metric !== null ? $this->formatBps($metric->rx_bps) : '-',
-                'tx_formatted' => $metric !== null ? $this->formatBps($metric->tx_bps) : '-',
+                'rx_formatted' => $metric !== null ? RouterMetric::formatBps($metric->rx_bps) : '-',
+                'tx_formatted' => $metric !== null ? RouterMetric::formatBps($metric->tx_bps) : '-',
                 'detail_url' => route('routers.show', $router),
                 'isps' => $router->isps->map(fn (RouterIsp $isp): array => [
                     'id' => $isp->id,
@@ -76,20 +74,5 @@ class DashboardController extends Controller
             'routers' => $routerRows,
             'updated_at' => now()->format('H:i:s'),
         ];
-    }
-
-    private function formatBps(int $bps): string
-    {
-        if ($bps >= 1_000_000_000) {
-            return round($bps / 1_000_000_000, 2).' Gbps';
-        }
-        if ($bps >= 1_000_000) {
-            return round($bps / 1_000_000, 2).' Mbps';
-        }
-        if ($bps >= 1_000) {
-            return round($bps / 1_000, 1).' Kbps';
-        }
-
-        return $bps.' bps';
     }
 }

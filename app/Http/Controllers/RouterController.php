@@ -70,16 +70,22 @@ class RouterController extends Controller
         $chartData = [
             'labels' => $metrics->map(fn (RouterMetric $m): string => $m->recorded_at->format('d/m H:i'))->values()->all(),
             'cpu' => $metrics->pluck('cpu_load')->values()->all(),
-            'ram' => $metrics->map(function (RouterMetric $m): float {
-                return $m->total_memory > 0
-                    ? round((($m->total_memory - $m->free_memory) / $m->total_memory) * 100, 1)
-                    : 0.0;
-            })->values()->all(),
+            'ram' => $metrics->map(fn (RouterMetric $m): float => $m->ramUsagePercent())->values()->all(),
             'rx_mbps' => $metrics->map(fn (RouterMetric $m): float => round($m->rx_bps / 1_000_000, 2))->values()->all(),
             'tx_mbps' => $metrics->map(fn (RouterMetric $m): float => round($m->tx_bps / 1_000_000, 2))->values()->all(),
         ];
 
         $router->load(['isps', 'latestMetric']);
+        $latest = $router->latestMetric;
+        $latestStats = [
+            'cpu_load' => $latest?->cpu_load,
+            'ram_percent' => $latest?->ramUsagePercent(),
+            'used_memory_mb' => $latest?->usedMemoryMb(),
+            'total_memory_mb' => $latest?->totalMemoryMb(),
+            'uptime' => $latest?->uptime,
+            'rx_formatted' => $latest !== null ? RouterMetric::formatBps($latest->rx_bps) : '-',
+            'tx_formatted' => $latest !== null ? RouterMetric::formatBps($latest->tx_bps) : '-',
+        ];
         $alertLogs = $router->alertLogs()->latest()->limit(50)->get();
 
         $winboxScript = $this->buildRouterScript(
@@ -91,6 +97,7 @@ class RouterController extends Controller
         return view('routers.show', [
             'router' => $router,
             'activeRange' => $activeRange,
+            'latestStats' => $latestStats,
             'chartData' => $chartData,
             'alertLogs' => $alertLogs,
             'winboxScript' => $winboxScript,
