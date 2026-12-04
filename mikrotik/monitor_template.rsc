@@ -10,9 +10,9 @@
 /system script remove [find name="monitoring-mikrotik-ingest"]
 /system script add name="monitoring-mikrotik-ingest" policy=read,write,test,policy source={
     # --- Overlap Lock: jangan jalankan jika job sebelumnya masih aktif ---
-    :if ([:len [/system script job find script="monitoring-mikrotik-ingest"]] > 1) do={
-        :return ""
-    }
+    :if ([/system script job print count-only where script="monitoring-mikrotik-ingest"] > 1) do={
+        :log warning "monitoring-mikrotik: skip, job sebelumnya masih berjalan"
+    } else={
 
     # --- Konfigurasi Server & Token ---
     :local apiUrl "https://DOMAIN_HOSTING/api/ingest"
@@ -456,9 +456,10 @@
     # --- 5. Kirim ke Server (1x HTTPS fetch) & Sync Blokir dari Response JSON ---
     :local payload ("{\"board_name\":\"" . $boardName . "\",\"ros_version\":\"" . $rosVersion . "\",\"serial_number\":\"" . $serialNumber . "\",\"uptime\":\"" . $uptime . "\",\"cpu_load\":" . $cpuLoad . ",\"free_memory\":" . $freeMem . ",\"total_memory\":" . $totalMem . ",\"wan_rx_bps\":" . $wanRxBps . ",\"wan_tx_bps\":" . $wanTxBps . ",\"applied_blocked_ips\":[" . $appliedBlockedJson . "],\"isps\":[" . $ispJson . "],\"clients\":[" . $clientsJson . "]}")
 
-    :do {
+    :onerror fetchErr in={
         :local fetchRes [/tool fetch url=$apiUrl http-method=post http-header-field=("Content-Type: application/json,X-API-Token: " . $apiToken) http-data=$payload as-value output=user]
         :local respData [:tostr ($fetchRes->"data")]
+        :put ("monitoring-mikrotik: HTTP " . ($fetchRes->"status") . " (" . [:len $respData] . " bytes)")
         :if ([:len $respData] > 0) do={
             :do {
                 :local parsed [:deserialize from=json value=$respData]
@@ -489,8 +490,10 @@
                 }
             } on-error={}
         }
-    } on-error={
-        :log warning "monitoring-mikrotik: gagal mengirim metrik ke server"
+    } do={
+        :put ("monitoring-mikrotik ERROR: " . $fetchErr)
+        :log warning ("monitoring-mikrotik: gagal kirim - " . $fetchErr)
+    }
     }
 }
 
