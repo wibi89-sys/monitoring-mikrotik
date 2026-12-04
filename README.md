@@ -81,14 +81,21 @@ Di menu **Cron Jobs** cPanel, pilih **Once Per Minute (`* * * * *`)** dan gunaka
 
 ---
 
-## Auto-Deploy dengan GitHub Actions (`.github/workflows/deploy.yml`)
+## Auto-Deploy / Update via `git pull origin main`
 
-Setiap kali ada push ke branch `main`, workflow otomatis:
-1. Menjalankan `npm ci && npm run build` di GitHub Actions (sehingga server cPanel tidak butuh Node.js).
-2. Mengirim hasil build (`public/build`) via SCP (`appleboy/scp-action@v1`) ke `DEPLOY_PATH`.
-3. Menjalankan `bash deploy.sh` via SSH (`appleboy/ssh-action@v1`).
+Karena hasil build Vite (`public/build/`) ikut di-commit ke repository, Anda bisa langsung melakukan update di server cPanel tanpa perlu Node.js di hosting:
 
-Tambahkan **Repository Secrets** di GitHub (`Settings → Secrets and variables → Actions`):
+```bash
+cd /home/ditjenpa/mikrotik_app
+git pull origin main
+bash deploy.sh
+```
+
+*(Jika mengubah CSS/JS di lokal, jalankan `npm run build` sebelum `git commit` dan `git push origin main`.)*
+
+### Opsional: Auto-Deploy GitHub Actions (`.github/workflows/deploy.yml`)
+
+Setiap push ke branch `main`, workflow otomatis SSH ke server dan menjalankan `bash deploy.sh`. Tambahkan **Repository Secrets** di GitHub (`Settings → Secrets and variables → Actions`):
 
 | Secret | Contoh Nilai cPanel |
 | :--- | :--- |
