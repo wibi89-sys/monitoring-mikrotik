@@ -1,6 +1,6 @@
 # ==============================================================================
 # MikroTik RouterOS v7.18+ Monitoring Ingest Script
-# Paste ke Winbox -> New Terminal (sesuaikan interface WAN & routing-table ISP)
+# Paste ke Winbox -> New Terminal (sesuaikan interface WAN & daftar ISP)
 # ==============================================================================
 
 /system script remove [find name="monitoring-mikrotik-ingest"]
@@ -12,7 +12,12 @@
     # --- Interface WAN utama untuk monitor traffic ---
     :local wanIface "ether1"
 
-    # --- Daftar Multi-ISP: {label; interface; routing-table; ping-target} ---
+    # --- Daftar Multi-ISP: {label; interface; vrf-atau-table; ping-target} ---
+    # Catatan RouterOS v7:
+    # - Gunakan "main" untuk jalur internet utama (default routing table).
+    # - Untuk ISP tambahan, isi nama VRF (jika pakai /ip vrf) atau nama routing-table
+    #   (script akan otomatis mencoba vrf= lalu fallback ke src-address interface).
+    # - Hapus baris ISP yang tidak dipakai agar tidak terbaca DOWN.
     :local ispList {
         {"ISP-1"; "ether1"; "main"; "8.8.8.8"};
         {"ISP-2"; "ether2"; "to-isp2"; "1.1.1.1"};
@@ -45,7 +50,7 @@
         :set wanTxBps ($traffic->"tx-bits-per-second")
     } on-error={}
 
-    # --- Helper Ping Multi-ISP via Routing Table ---
+    # --- Helper Ping Multi-ISP (kompatibel RouterOS v7.18+) ---
     :local ispJson ""
     :local firstIsp true
 
@@ -59,29 +64,55 @@
         :local totalMs 0
         :local pingStatus "down"
         :local latencyJson "null"
+        :local results ({})
 
-        :do {
-            :local results [/ping $target count=3 routing-table=$rtable as-value]
-            :foreach r in=$results do={
-                :if ([:typeof ($r->"time")] != "nothing") do={
-                    :set received ($received + 1)
-                    :local tStr [:tostr ($r->"time")]
-                    :local colonPos [:find $tStr ":"]
-                    :if ([:typeof $colonPos] = "num") do={
-                        # Format RouterOS v7 time: HH:MM:SS.mmmmmm
-                        :local secPart [:tonum [:pick $tStr 6 8]]
-                        :local msStr [:pick $tStr 9 12]
-                        :local msPart 0
-                        :if ([:len $msStr] > 0) do={
-                            :set msPart [:tonum $msStr]
+        :if ($rtable = "main" || $rtable = "") do={
+            :do {
+                :set results [/ping $target count=3 as-value]
+            } on-error={}
+        } else={
+            :do {
+                :set results [/ping $target count=3 vrf=$rtable as-value]
+            } on-error={
+                :do {
+                    :local addrId [:pick [/ip address find interface=$iface disabled=no] 0]
+                    :if ([:typeof $addrId] = "id") do={
+                        :local addrCidr [/ip address get $addrId address]
+                        :local slashPos [:find $addrCidr "/"]
+                        :local srcIp $addrCidr
+                        :if ([:typeof $slashPos] = "num") do={
+                            :set srcIp [:pick $addrCidr 0 $slashPos]
                         }
-                        :set totalMs ($totalMs + ($secPart * 1000) + $msPart)
+                        :set results [/ping $target count=3 src-address=$srcIp as-value]
+                    }
+                } on-error={}
+            }
+        }
+
+        :foreach r in=$results do={
+            :if ([:typeof ($r->"time")] = "time") do={
+                :set received ($received + 1)
+                :local tStr [:tostr ($r->"time")]
+                :local colonPos [:find $tStr ":"]
+                :local msPos [:find $tStr "ms"]
+
+                :if ([:typeof $colonPos] = "num") do={
+                    :local secPart [:tonum [:pick $tStr 6 8]]
+                    :local msStr [:pick $tStr 9 12]
+                    :local msPart 0
+                    :if ([:len $msStr] > 0) do={
+                        :set msPart [:tonum $msStr]
+                    }
+                    :set totalMs ($totalMs + ($secPart * 1000) + $msPart)
+                } else={
+                    :if ([:typeof $msPos] = "num") do={
+                        :set totalMs ($totalMs + [:tonum [:pick $tStr 0 $msPos]])
                     } else={
                         :set totalMs ($totalMs + 1)
                     }
                 }
             }
-        } on-error={}
+        }
 
         :if ($received > 0) do={
             :set pingStatus "up"
