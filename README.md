@@ -31,88 +31,72 @@ Akun login default hasil seeder:
 
 ---
 
-## Instalasi di Server Produksi via SSH
+## Instalasi di Shared Hosting cPanel via SSH
 
-1. **Login ke server via SSH & clone repository:**
-   ```bash
-   ssh user@server-ip
-   cd /var/www
-   git clone https://github.com/wibi89-sys/monitoring-mikrotik.git
-   cd monitoring-mikrotik
-   ```
+Contoh konfigurasi untuk domain `https://mikrotik.ditjenpasbanten.com/` dengan root project `/home/ditjenpa/mikrotik_app` dan DocumentRoot `/home/ditjenpa/mikrotik_app/public`:
 
-2. **Install dependensi & build aset:**
+1. **Hubungkan folder project ke Git (jika file awal di-upload manual/ZIP):**
    ```bash
-   composer install --no-dev --optimize-autoloader
-   npm ci && npm run build
+   cd /home/ditjenpa/mikrotik_app
+   git init
+   git remote add origin https://github.com/wibi89-sys/monitoring-mikrotik.git
+   git fetch origin
+   git branch -M main
+   git reset --hard origin/main
    ```
+   *(Folder `vendor/` dan file `.env` yang sudah ada tidak terhapus karena masuk `.gitignore`.)*
 
-3. **Konfigurasi `.env` produksi & database MySQL:**
-   ```bash
-   cp .env.example .env
-   php artisan key:generate
-   nano .env
-   ```
-   Pastikan nilai berikut disesuaikan:
+2. **Pastikan versi PHP >= 8.3 di MultiPHP Manager cPanel**, serta isi `.env` produksi dan database MySQL (buat Database + User + Privileges di menu **MySQL Databases** cPanel):
    ```env
    APP_ENV=production
    APP_DEBUG=false
-   APP_URL=https://domain-anda.com
+   APP_URL=https://mikrotik.ditjenpasbanten.com
 
    DB_CONNECTION=mysql
    DB_HOST=127.0.0.1
    DB_PORT=3306
-   DB_DATABASE=monitoring_mikrotik
-   DB_USERNAME=db_user
-   DB_PASSWORD=db_password
+   DB_DATABASE=ditjenpa_mikrotik
+   DB_USERNAME=ditjenpa_user
+   DB_PASSWORD=password_mysql_anda
    ```
 
-4. **Jalankan migrasi, seeder, dan optimasi cache:**
+3. **Jalankan migrasi, seeder, dan cache:**
    ```bash
-   php artisan migrate --seed --force
+   /usr/local/bin/ea-php83 artisan key:generate --force
+   /usr/local/bin/ea-php83 artisan migrate --seed --force
    chmod +x deploy.sh
-   php artisan config:cache
-   php artisan route:cache
-   php artisan view:cache
-   ```
-
-5. **Atur permission direktori `storage` dan `bootstrap/cache`:**
-   ```bash
-   chown -R www-data:www-data storage bootstrap/cache
    chmod -R 775 storage bootstrap/cache
    ```
+   *(Ganti `ea-php83` menjadi `ea-php84` jika menggunakan PHP 8.4).*
 
 ---
 
-## Konfigurasi Cron Job (Wajib untuk Scheduler)
+## Konfigurasi Cron Job cPanel (Wajib untuk Scheduler)
 
-Laravel Scheduler membutuhkan satu entri Cron Job agar pengecekan router offline (`everyMinute`) dan pembersihan metrik 7 hari (`daily`) berjalan otomatis:
-
-```bash
-crontab -e
-```
-
-Tambahkan baris berikut (ganti `/var/www/monitoring-mikrotik` sesuai lokasi project di server):
+Di menu **Cron Jobs** cPanel, pilih **Once Per Minute (`* * * * *`)** dan gunakan path binary PHP >= 8.3 (mis. `/usr/local/bin/ea-php83` atau `/usr/local/bin/ea-php84`):
 
 ```cron
-* * * * * cd /var/www/monitoring-mikrotik && php artisan schedule:run >> /dev/null 2>&1
+* * * * * cd /home/ditjenpa/mikrotik_app && /usr/local/bin/ea-php83 artisan schedule:run >> /dev/null 2>&1
 ```
 
 ---
 
 ## Auto-Deploy dengan GitHub Actions (`.github/workflows/deploy.yml`)
 
-Setiap kali ada push ke branch `main`, workflow akan masuk ke server via SSH (`appleboy/ssh-action`) dan menjalankan `bash deploy.sh`.
+Setiap kali ada push ke branch `main`, workflow otomatis:
+1. Menjalankan `npm ci && npm run build` di GitHub Actions (sehingga server cPanel tidak butuh Node.js).
+2. Mengirim hasil build (`public/build`) via SCP (`appleboy/scp-action@v1`) ke `DEPLOY_PATH`.
+3. Menjalankan `bash deploy.sh` via SSH (`appleboy/ssh-action@v1`).
 
 Tambahkan **Repository Secrets** di GitHub (`Settings → Secrets and variables → Actions`):
 
-| Secret | Keterangan |
+| Secret | Contoh Nilai cPanel |
 | :--- | :--- |
-| `SSH_HOST` | IP atau hostname server |
-| `SSH_USERNAME` | Username SSH (mis. `ubuntu` atau `deploy`) |
-| `SSH_KEY` | Private SSH key (`~/.ssh/id_ed25519`) |
-| `SSH_PORT` | Port SSH (opsional, default `22`) |
-| `DEPLOY_PATH` | Path project di server (mis. `/var/www/monitoring-mikrotik`) |
+| `SSH_HOST` | IP server atau domain SSH |
+| `SSH_USERNAME` | `ditjenpa` |
+| `SSH_KEY` | Private SSH key (yang public key-nya sudah di-authorize di cPanel **SSH Access**) |
+| `SSH_PORT` | Port SSH hosting (default `22`, cek di info cPanel jika berbeda) |
+| `DEPLOY_PATH` | `/home/ditjenpa/mikrotik_app` |
 
 ---
 

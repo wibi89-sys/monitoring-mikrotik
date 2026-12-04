@@ -11,7 +11,32 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Execute SSH deployment script
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Build Vite assets
+        run: |
+          npm ci
+          npm run build
+          tar -czf vite-build.tar.gz -C public build
+
+      - name: Upload Vite build archive via SCP
+        uses: appleboy/scp-action@v1
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USERNAME }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          source: "vite-build.tar.gz"
+          target: "${{ secrets.DEPLOY_PATH }}"
+
+      - name: Extract Vite assets and run deploy script
         uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.SSH_HOST }}
@@ -20,4 +45,6 @@ jobs:
           port: ${{ secrets.SSH_PORT || 22 }}
           script: |
             cd ${{ secrets.DEPLOY_PATH }}
+            tar -xzf vite-build.tar.gz -C public
+            rm -f vite-build.tar.gz
             bash deploy.sh
