@@ -37,15 +37,29 @@ git pull origin main
 echo "==> Checking Composer..."
 COMPOSER_EXEC=""
 for c in composer /opt/cpanel/composer/bin/composer "$HOME/bin/composer" "$HOME/composer.phar"; do
-    if command -v "$c" >/dev/null 2>&1 || [ -f "$c" ]; then
+    if RESOLVED="$(command -v "$c" 2>/dev/null)" && [ -n "$RESOLVED" ]; then
+        COMPOSER_EXEC="$RESOLVED"
+        break
+    elif [ -f "$c" ]; then
         COMPOSER_EXEC="$c"
         break
     fi
 done
 
-if [ -n "$COMPOSER_EXEC" ]; then
-    echo "==> Installing Composer dependencies (production)..."
-    "$PHP_EXEC" "$COMPOSER_EXEC" install --no-dev --optimize-autoloader --no-interaction
+if [ "${SKIP_COMPOSER:-0}" = "1" ] && [ -f "vendor/autoload.php" ]; then
+    echo "==> SKIP_COMPOSER=1, menggunakan folder vendor/ yang sudah ada."
+elif [ -n "$COMPOSER_EXEC" ]; then
+    echo "==> Installing Composer dependencies (production) using $COMPOSER_EXEC..."
+    if "$PHP_EXEC" "$COMPOSER_EXEC" --version >/dev/null 2>&1; then
+        "$PHP_EXEC" "$COMPOSER_EXEC" install --no-dev --optimize-autoloader --no-interaction
+    elif [ -x "$COMPOSER_EXEC" ]; then
+        "$COMPOSER_EXEC" install --no-dev --optimize-autoloader --no-interaction
+    elif [ -f "vendor/autoload.php" ]; then
+        echo "==> Composer tidak bisa dijalankan langsung, menggunakan folder vendor/ yang sudah ada."
+    else
+        echo "ERROR: Composer tidak bisa dijalankan dan folder vendor/ tidak ada." >&2
+        exit 1
+    fi
 elif [ -f "vendor/autoload.php" ]; then
     echo "==> Composer tidak ditemukan, menggunakan folder vendor/ yang sudah ada."
 else
