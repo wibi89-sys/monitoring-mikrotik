@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\RouterClientController;
 use App\Http\Controllers\RouterController;
 use App\Http\Controllers\SettingController;
 use Illuminate\Support\Facades\Route;
@@ -24,6 +25,13 @@ Route::middleware('auth')->group(function (): void {
     Route::delete('/routers/{router}', [RouterController::class, 'destroy'])->name('routers.destroy');
     Route::post('/routers/{router}/regenerate-token', [RouterController::class, 'regenerateToken'])
         ->name('routers.regenerate-token');
+
+    Route::get('/routers/{router}/clients', [RouterClientController::class, 'index'])->name('routers.clients.index');
+    Route::get('/routers/{router}/clients/{client}', [RouterClientController::class, 'show'])->name('routers.clients.show');
+    Route::post('/routers/{router}/clients/{client}/toggle-block', [RouterClientController::class, 'toggleBlock'])
+        ->name('routers.clients.toggle-block');
+    Route::delete('/routers/{router}/clients/{client}', [RouterClientController::class, 'destroy'])
+        ->name('routers.clients.destroy');
 
     Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
     Route::put('/settings', [SettingController::class, 'update'])->name('settings.update');

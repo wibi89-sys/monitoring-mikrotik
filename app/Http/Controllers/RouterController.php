@@ -13,7 +13,7 @@ class RouterController extends Controller
     public function index(Request $request): View
     {
         $routers = Router::query()
-            ->withCount('isps')
+            ->withCount(['isps', 'clients'])
             ->with('latestMetric')
             ->orderBy('router_name')
             ->get();
@@ -76,6 +76,7 @@ class RouterController extends Controller
         ];
 
         $router->load(['isps', 'latestMetric']);
+        $router->loadCount('clients');
         $latest = $router->latestMetric;
         $latestStats = [
             'cpu_load' => $latest?->cpu_load,
@@ -149,8 +150,16 @@ class RouterController extends Controller
     private function buildRouterScript(string $template, string $ingestUrl, string $apiToken): string
     {
         return str_replace(
-            ['https://DOMAIN_HOSTING/api/ingest', 'YOUR_ROUTER_API_TOKEN'],
-            [$ingestUrl, $apiToken],
+            [
+                'https://DOMAIN_HOSTING/api/ingest',
+                'https://DOMAIN_HOSTING/api/blocked-clients',
+                'YOUR_ROUTER_API_TOKEN',
+            ],
+            [
+                $ingestUrl,
+                url('/api/blocked-clients'),
+                $apiToken,
+            ],
             $template,
         );
     }

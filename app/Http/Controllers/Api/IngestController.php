@@ -6,9 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\IngestRequest;
 use App\Models\AlertLog;
 use App\Models\Router;
+use App\Models\RouterClient;
+use App\Models\RouterClientActivity;
 use App\Models\RouterIsp;
 use App\Services\NotificationService;
+use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 
 class IngestController extends Controller
@@ -18,7 +23,7 @@ class IngestController extends Controller
     ) {}
 
     /**
-     * Store incoming router metrics and ISP statuses from a MikroTik router.
+     * Store incoming router metrics, ISP statuses, and optional DHCP client telemetry.
      */
     public function store(IngestRequest $request): JsonResponse
     {
@@ -113,6 +118,8 @@ class IngestController extends Controller
                     });
             }
 
+            $this->syncClients($router, $validated, $now);
+
             return $alerts;
         });
 
@@ -120,10 +127,131 @@ class IngestController extends Controller
             $this->notificationService->sendAlert($alertLog);
         }
 
+        $blockedIps = $router->clients()
+            ->where('is_blocked', true)
+            ->pluck('ip_address')
+            ->values()
+            ->all();
+
         return response()->json([
             'status' => 'ok',
             'router_id' => $router->id,
             'recorded_at' => $now->toIso8601String(),
+            'blocked_ips' => $blockedIps,
         ]);
+    }
+
+    /**
+     * Return comma-separated IPs of blocked clients for easy MikroTik RouterOS sync.
+     */
+    public function blockedClients(Request $request): Response
+    {
+        /** @var Router $router */
+        $router = $request->attributes->get('router');
+
+        $ips = $router->clients()
+            ->where('is_blocked', true)
+            ->pluck('ip_address')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        return response(implode(',', $ips), 200, [
+            'Content-Type' => 'text/plain; charset=UTF-8',
+        ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     */
+    private function syncClients(Router $router, array $validated, CarbonInterface $now): void
+    {
+        $hasAppliedList = array_key_exists('applied_blocked_ips', $validated)
+            && is_array($validated['applied_blocked_ips']);
+        $appliedBlockedIps = $hasAppliedList ? $validated['applied_blocked_ips'] : [];
+
+        if (array_key_exists('clients', $validated) && is_array($validated['clients'])) {
+            $incomingMacs = [];
+
+            foreach ($validated['clients'] as $clientData) {
+                $mac = strtoupper(trim($clientData['mac_address']));
+                $incomingMacs[] = $mac;
+
+                $attributes = [
+                    'ip_address' => $clientData['ip_address'],
+                    'hostname' => ($clientData['hostname'] ?? '') !== '' ? $clientData['hostname'] : null,
+                    'comment' => ($clientData['comment'] ?? '') !== '' ? $clientData['comment'] : null,
+                    'dhcp_server' => ($clientData['dhcp_server'] ?? '') !== '' ? $clientData['dhcp_server'] : null,
+                    'lease_status' => $clientData['status'],
+                    'expires_after' => $clientData['expires_after'] ?? null,
+                    'active_connections' => $clientData['active_connections'] ?? 0,
+                    'last_seen' => $clientData['status'] === 'bound' ? $now : null,
+                ];
+
+                if ($attributes['last_seen'] === null) {
+                    unset($attributes['last_seen']);
+                }
+
+                if ($hasAppliedList) {
+                    $attributes['blocked_applied'] = in_array($clientData['ip_address'], $appliedBlockedIps, true);
+                }
+
+                $client = RouterClient::query()->updateOrCreate(
+                    [
+                        'router_id' => $router->id,
+                        'mac_address' => $mac,
+                    ],
+                    $attributes,
+                );
+
+                foreach ($clientData['activities'] ?? [] as $activityData) {
+                    $dstPort = $activityData['dst_port'] ?? null;
+                    $protocol = strtolower(trim((string) ($activityData['protocol'] ?? 'tcp'))) ?: 'tcp';
+                    $domain = ($activityData['domain'] ?? '') !== '' ? $activityData['domain'] : null;
+
+                    $existingActivity = RouterClientActivity::query()
+                        ->where('router_client_id', $client->id)
+                        ->where('dst_address', $activityData['dst_address'])
+                        ->where('dst_port', $dstPort)
+                        ->where('protocol', $protocol)
+                        ->first();
+
+                    if ($existingActivity !== null) {
+                        $existingActivity->update([
+                            'domain' => $domain ?? $existingActivity->domain,
+                            'hit_count' => $existingActivity->hit_count + 1,
+                            'last_seen_at' => $now,
+                        ]);
+                    } else {
+                        RouterClientActivity::query()->create([
+                            'router_client_id' => $client->id,
+                            'router_id' => $router->id,
+                            'domain' => $domain,
+                            'dst_address' => $activityData['dst_address'],
+                            'dst_port' => $dstPort,
+                            'protocol' => $protocol,
+                            'hit_count' => 1,
+                            'last_seen_at' => $now,
+                        ]);
+                    }
+                }
+            }
+
+            if (count($incomingMacs) > 0) {
+                $router->clients()
+                    ->whereNotIn('mac_address', $incomingMacs)
+                    ->update([
+                        'lease_status' => 'offline',
+                        'active_connections' => 0,
+                    ]);
+            }
+        } elseif ($hasAppliedList) {
+            $router->clients()->get()->each(function (RouterClient $client) use ($appliedBlockedIps): void {
+                $client->update([
+                    'blocked_applied' => in_array($client->ip_address, $appliedBlockedIps, true),
+                ]);
+            });
+        }
     }
 }

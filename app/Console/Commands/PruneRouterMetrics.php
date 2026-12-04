@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\RouterClientActivity;
 use App\Models\RouterMetric;
 use Illuminate\Console\Command;
 
@@ -19,7 +20,7 @@ class PruneRouterMetrics extends Command
      *
      * @var string
      */
-    protected $description = 'Delete router_metrics older than 7 days';
+    protected $description = 'Delete router_metrics and client activities older than 7 days';
 
     /**
      * Execute the console command.
@@ -28,11 +29,15 @@ class PruneRouterMetrics extends Command
     {
         $cutoff = now()->subDays(7);
 
-        $deleted = RouterMetric::query()
+        $deletedMetrics = RouterMetric::query()
             ->where('recorded_at', '<', $cutoff)
             ->delete();
 
-        $this->info("Pruned {$deleted} old router_metrics records.");
+        $deletedActivities = RouterClientActivity::query()
+            ->where('last_seen_at', '<', $cutoff)
+            ->delete();
+
+        $this->info("Pruned {$deletedMetrics} metrics and {$deletedActivities} client activity records.");
 
         return self::SUCCESS;
     }

@@ -64,4 +64,14 @@ class Router extends Model
     {
         return $this->hasMany(AlertLog::class);
     }
+
+    public function clients(): HasMany
+    {
+        return $this->hasMany(RouterClient::class);
+    }
+
+    public function clientActivities(): HasMany
+    {
+        return $this->hasMany(RouterClientActivity::class);
+    }
 }

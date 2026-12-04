@@ -65,7 +65,7 @@
                             <td class="px-4 py-4 text-xs text-zinc-400">
                                 <div>{{ $router->board_name ?? '-' }} {{ $router->ros_version ? '(ROS '.$router->ros_version.')' : '' }}</div>
                                 <div class="font-mono text-[11px] text-zinc-500 mt-0.5">
-                                    {{ $router->public_ip ?? 'IP belum tercatat' }} • {{ $router->isps_count }} ISP
+                                    {{ $router->public_ip ?? 'IP belum tercatat' }} • {{ $router->isps_count }} ISP • {{ $router->clients_count }} Client
                                 </div>
                             </td>
                             <td class="px-5 py-4 text-right whitespace-nowrap">
@@ -74,6 +74,10 @@
                                             class="rounded-lg border border-cyan-500/30 bg-cyan-500/15 px-2.5 py-1.5 text-xs font-medium text-cyan-300 hover:bg-cyan-500/25 transition cursor-pointer">
                                         Script Winbox
                                     </button>
+                                    <a href="{{ route('routers.clients.index', $router) }}"
+                                       class="rounded-lg border border-indigo-500/30 bg-indigo-500/15 px-2.5 py-1.5 text-xs font-medium text-indigo-300 hover:bg-indigo-500/25 transition">
+                                        Client LAN
+                                    </a>
                                     <a href="{{ route('routers.show', $router) }}"
                                        class="rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700 transition">
                                         Detail

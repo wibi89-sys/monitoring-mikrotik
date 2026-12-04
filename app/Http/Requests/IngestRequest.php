@@ -39,6 +39,22 @@ class IngestRequest extends FormRequest
             'isps.*.ping_target' => ['required', 'string', 'max:255'],
             'isps.*.latency_ms' => ['nullable', 'integer', 'min:0'],
             'isps.*.status' => ['required', 'in:up,down'],
+            'applied_blocked_ips' => ['nullable', 'array'],
+            'applied_blocked_ips.*' => ['string', 'max:45'],
+            'clients' => ['nullable', 'array'],
+            'clients.*.ip_address' => ['required', 'string', 'max:45'],
+            'clients.*.mac_address' => ['required', 'string', 'max:32'],
+            'clients.*.hostname' => ['nullable', 'string', 'max:255'],
+            'clients.*.comment' => ['nullable', 'string', 'max:255'],
+            'clients.*.dhcp_server' => ['nullable', 'string', 'max:100'],
+            'clients.*.status' => ['required', 'string', 'max:32'],
+            'clients.*.expires_after' => ['nullable', 'string', 'max:64'],
+            'clients.*.active_connections' => ['nullable', 'integer', 'min:0'],
+            'clients.*.activities' => ['nullable', 'array'],
+            'clients.*.activities.*.domain' => ['nullable', 'string', 'max:255'],
+            'clients.*.activities.*.dst_address' => ['required', 'string', 'max:45'],
+            'clients.*.activities.*.dst_port' => ['nullable', 'integer', 'min:0', 'max:65535'],
+            'clients.*.activities.*.protocol' => ['nullable', 'string', 'max:16'],
         ];
     }
 }
