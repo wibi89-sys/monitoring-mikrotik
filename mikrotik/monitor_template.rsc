@@ -190,6 +190,8 @@
             :set gwJson (",\"gateway_ip\":\"" . $gwIp . "\"")
         }
 
+        :put ("ISP [" . $label . " / " . $iface . "] table=" . $rtable . " gw=" . $gwIp . " active=" . $isActive . " target=" . $effectiveTarget . " => " . $pingStatus . " (" . $latencyJson . "ms)")
+
         :return ("{\"label\":\"" . $label . "\",\"interface\":\"" . $iface . "\"" . $gwJson . ",\"ping_target\":\"" . $effectiveTarget . "\",\"latency_ms\":" . $latencyJson . ",\"status\":\"" . $pingStatus . "\"}")
     }
 
@@ -208,7 +210,7 @@
     # --- 2. Deteksi & Probe Multi-ISP ---
     :local defRoutes [:toarray ""]
     :do {
-        :set defRoutes [/ip route print detail as-value where dst-address="0.0.0.0/0" disabled=no]
+        :set defRoutes [/ip route print detail as-value where dst-address="0.0.0.0/0" active]
     } on-error={}
 
     :local ispJson ""
@@ -250,29 +252,50 @@
                             :local rawGw $immGw
                             :if ([:len $rawGw] = 0) do={ :set rawGw $gwField }
 
-                            :local rtIf ""
+                            # Cocokkan jika interface ada di immediate-gw (termasuk ECMP dipisah koma)
+                            :local matchPos [:find $rawGw ("%" . $ifName)]
+                            :local isMatch false
                             :local rtGwIp ""
-                            :local pctPos [:find $rawGw "%"]
-                            :if ([:typeof $pctPos] = "num") do={
-                                :set rtGwIp [:pick $rawGw 0 $pctPos]
-                                :set rtIf [:pick $rawGw ($pctPos + 1) [:len $rawGw]]
-                            } else={
-                                :set rtIf $rawGw
-                            }
 
-                            :if ($rtIf = $ifName) do={
-                                :local tbl [:tostr ($rt->"routing-table")]
-                                :if ([:len $tbl] = 0) do={ :set tbl "main" }
-                                :local isRtActive (($rt->"active") = true)
-
-                                :if ($isRtActive = true) do={
-                                    :set matchedActive true
-                                    :if ([:len $rtGwIp] > 0) do={ :set matchedGw $rtGwIp }
-                                    :if ($tbl != "main" || $matchedTable = "main") do={
-                                        :set matchedTable $tbl
+                            :if ([:typeof $matchPos] = "num") do={
+                                :set isMatch true
+                                :local startIdx 0
+                                :local i ($matchPos - 1)
+                                :while ($i >= 0) do={
+                                    :local ch [:pick $rawGw $i ($i + 1)]
+                                    :if ($ch = "," || $ch = " ") do={
+                                        :set startIdx ($i + 1)
+                                        :set i -1
+                                    } else={
+                                        :set i ($i - 1)
                                     }
                                 }
+                                :set rtGwIp [:pick $rawGw $startIdx $matchPos]
+                            } else={
+                                :if ($rawGw = $ifName) do={
+                                    :set isMatch true
+                                }
                             }
+
+                            :if ($isMatch = true) do={
+                                :local tbl [:tostr ($rt->"routing-table")]
+                                :if ([:len $tbl] = 0) do={ :set tbl "main" }
+                                :set matchedActive true
+                                :if ([:len $rtGwIp] > 0) do={ :set matchedGw $rtGwIp }
+                                :if ($tbl != "main" || $matchedTable = "main") do={
+                                    :set matchedTable $tbl
+                                }
+                            }
+                        }
+
+                        # Jika tidak ketemu di active route, cek DHCP client gateway sebagai fallback
+                        :if ([:len $matchedGw] = 0) do={
+                            :do {
+                                :local dhcpId [:pick [/ip dhcp-client find interface=$ifName disabled=no] 0]
+                                :if ([:typeof $dhcpId] = "id") do={
+                                    :set matchedGw [:tostr [/ip dhcp-client get $dhcpId gateway]]
+                                }
+                            } on-error={}
                         }
 
                         :if ([:len $detectedWanIface] = 0 && $matchedActive = true) do={ :set detectedWanIface $ifName }
@@ -314,9 +337,9 @@
                         :set seenIfaces ($seenIfaces . $ifName . "|")
                         :local rtable [:tostr ($rt->"routing-table")]
                         :if ([:len $rtable] = 0) do={ :set rtable "main" }
-                        :local isActive (($rt->"active") = true)
+                        :local isActive true
 
-                        :if ([:len $detectedWanIface] = 0 && $isActive = true) do={ :set detectedWanIface $ifName }
+                        :if ([:len $detectedWanIface] = 0) do={ :set detectedWanIface $ifName }
 
                         :local ifLabel [$cleanStr val=[$getIfLabel ifName=$ifName]]
                         :local itemJson [$probeIsp label=$ifLabel iface=$ifName rtable=$rtable target=$defaultPingTarget gwIp=$gwIp isActive=$isActive]
