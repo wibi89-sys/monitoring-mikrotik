@@ -1,0 +1,115 @@
+@extends('layouts.app')
+
+@section('title', 'Pengaturan')
+
+@section('content')
+    <div class="mb-6">
+        <h1 class="text-2xl font-bold tracking-tight text-white">Pengaturan Sistem &amp; Notifikasi</h1>
+        <p class="text-sm text-zinc-400 mt-0.5">Konfigurasi batas timeout offline router dan integrasi WhatsApp (Fonnte) / Telegram</p>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6">
+            <form method="POST" action="{{ route('settings.update') }}" class="space-y-6">
+                @csrf
+                @method('PUT')
+
+                <div>
+                    <h2 class="text-sm font-semibold text-white mb-3">Monitoring &amp; Timeout</h2>
+                    <label for="offline_timeout_minutes" class="block text-sm text-zinc-300 mb-1.5">
+                        Timeout Router Offline (menit)
+                    </label>
+                    <input id="offline_timeout_minutes" name="offline_timeout_minutes" type="number" min="1" max="1440"
+                           value="{{ old('offline_timeout_minutes', $settings['offline_timeout_minutes']) }}"
+                           class="w-full sm:w-48 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-white focus:border-cyan-500 focus:outline-none">
+                    <p class="mt-1 text-xs text-zinc-500">
+                        Router akan ditandai offline jika tidak mengirim metrik melebihi jumlah menit ini.
+                    </p>
+                </div>
+
+                <hr class="border-zinc-800">
+
+                <div>
+                    <h2 class="text-sm font-semibold text-white mb-3">Channel Notifikasi</h2>
+                    <label for="notification_channel" class="block text-sm text-zinc-300 mb-1.5">Channel Aktif</label>
+                    <select id="notification_channel" name="notification_channel"
+                            class="w-full sm:w-64 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-white focus:border-cyan-500 focus:outline-none">
+                        <option value="none" @selected(old('notification_channel', $settings['notification_channel']) === 'none')>Nonaktif (None)</option>
+                        <option value="fonnte" @selected(old('notification_channel', $settings['notification_channel']) === 'fonnte')>WhatsApp (Fonnte / Webhook)</option>
+                        <option value="telegram" @selected(old('notification_channel', $settings['notification_channel']) === 'telegram')>Telegram Bot API</option>
+                        <option value="both" @selected(old('notification_channel', $settings['notification_channel']) === 'both')>Keduanya (WhatsApp &amp; Telegram)</option>
+                    </select>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-xl border border-zinc-800/80 bg-zinc-950/50 p-4">
+                    <div class="sm:col-span-2">
+                        <h3 class="text-xs font-semibold uppercase tracking-wider text-emerald-400">WhatsApp Webhook / Fonnte</h3>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label for="fonnte_api_url" class="block text-xs font-medium text-zinc-300 mb-1">URL Webhook / Fonnte Endpoint</label>
+                        <input id="fonnte_api_url" name="fonnte_api_url" type="url"
+                               value="{{ old('fonnte_api_url', $settings['fonnte_api_url']) }}"
+                               placeholder="https://api.fonnte.com/send"
+                               class="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white focus:border-cyan-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label for="fonnte_token" class="block text-xs font-medium text-zinc-300 mb-1">Fonnte API Token</label>
+                        <input id="fonnte_token" name="fonnte_token" type="text"
+                               value="{{ old('fonnte_token', $settings['fonnte_token']) }}"
+                               placeholder="Token Authorization Fonnte"
+                               class="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white focus:border-cyan-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label for="fonnte_target" class="block text-xs font-medium text-zinc-300 mb-1">Nomor WA / Group ID Tujuan</label>
+                        <input id="fonnte_target" name="fonnte_target" type="text"
+                               value="{{ old('fonnte_target', $settings['fonnte_target']) }}"
+                               placeholder="6281234567890"
+                               class="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white focus:border-cyan-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-xl border border-zinc-800/80 bg-zinc-950/50 p-4">
+                    <div class="sm:col-span-2">
+                        <h3 class="text-xs font-semibold uppercase tracking-wider text-cyan-400">Telegram Bot API</h3>
+                    </div>
+                    <div>
+                        <label for="telegram_bot_token" class="block text-xs font-medium text-zinc-300 mb-1">Telegram Bot Token</label>
+                        <input id="telegram_bot_token" name="telegram_bot_token" type="text"
+                               value="{{ old('telegram_bot_token', $settings['telegram_bot_token']) }}"
+                               placeholder="123456789:ABCdef..."
+                               class="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white focus:border-cyan-500 focus:outline-none">
+                    </div>
+                    <div>
+                        <label for="telegram_chat_id" class="block text-xs font-medium text-zinc-300 mb-1">Telegram Chat ID</label>
+                        <input id="telegram_chat_id" name="telegram_chat_id" type="text"
+                               value="{{ old('telegram_chat_id', $settings['telegram_chat_id']) }}"
+                               placeholder="-100123456789"
+                               class="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white focus:border-cyan-500 focus:outline-none">
+                    </div>
+                </div>
+
+                <div class="flex justify-end">
+                    <button type="submit"
+                            class="rounded-xl bg-cyan-500 px-5 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-cyan-400 transition cursor-pointer">
+                        Simpan Pengaturan
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <div class="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6 h-fit">
+            <h2 class="text-sm font-semibold text-white">Uji Pengiriman Notifikasi</h2>
+            <p class="text-xs text-zinc-400 mt-1.5 leading-relaxed">
+                Pastikan Anda sudah menyimpan pengaturan channel dan kredensial di samping sebelum menekan tombol uji coba di bawah ini.
+            </p>
+
+            <form method="POST" action="{{ route('settings.test-notification') }}" class="mt-5">
+                @csrf
+                <button type="submit"
+                        class="w-full rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-4 py-2.5 text-sm font-semibold text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer">
+                    Test Kirim Notifikasi
+                </button>
+            </form>
+        </div>
+    </div>
+@endsection

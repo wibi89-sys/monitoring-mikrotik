@@ -1,0 +1,67 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Str;
+
+class Router extends Model
+{
+    use HasFactory;
+
+    /**
+     * @var list<string>
+     */
+    protected $fillable = [
+        'router_name',
+        'location',
+        'api_token',
+        'board_name',
+        'ros_version',
+        'serial_number',
+        'public_ip',
+        'last_seen',
+        'status',
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'last_seen' => 'datetime',
+        ];
+    }
+
+    /**
+     * Generate a unique 64-character API token for a MikroTik router.
+     */
+    public static function generateApiToken(): string
+    {
+        return Str::random(64);
+    }
+
+    public function metrics(): HasMany
+    {
+        return $this->hasMany(RouterMetric::class);
+    }
+
+    public function latestMetric(): HasOne
+    {
+        return $this->hasOne(RouterMetric::class)->latestOfMany('recorded_at');
+    }
+
+    public function isps(): HasMany
+    {
+        return $this->hasMany(RouterIsp::class);
+    }
+
+    public function alertLogs(): HasMany
+    {
+        return $this->hasMany(AlertLog::class);
+    }
+}

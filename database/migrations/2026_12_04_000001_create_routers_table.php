@@ -1,0 +1,38 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::create('routers', function (Blueprint $table) {
+            $table->id();
+            $table->string('router_name');
+            $table->string('location');
+            $table->string('api_token', 64)->unique();
+            $table->string('board_name')->nullable();
+            $table->string('ros_version')->nullable();
+            $table->string('serial_number')->nullable();
+            $table->string('public_ip', 45)->nullable();
+            $table->timestamp('last_seen')->nullable();
+            $table->enum('status', ['online', 'offline'])->default('offline');
+            $table->timestamps();
+
+            $table->index(['status', 'last_seen']);
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::dropIfExists('routers');
+    }
+};
