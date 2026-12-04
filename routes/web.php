@@ -5,6 +5,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\RouterClientController;
 use App\Http\Controllers\RouterController;
 use App\Http\Controllers\SettingController;
+use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function (): void {
@@ -37,4 +38,9 @@ Route::middleware('auth')->group(function (): void {
     Route::put('/settings', [SettingController::class, 'update'])->name('settings.update');
     Route::post('/settings/test-notification', [SettingController::class, 'testNotification'])
         ->name('settings.test-notification');
+
+    Route::get('/users', [UserController::class, 'index'])->name('users.index');
+    Route::post('/users', [UserController::class, 'store'])->name('users.store');
+    Route::put('/users/{user}', [UserController::class, 'update'])->name('users.update');
+    Route::delete('/users/{user}', [UserController::class, 'destroy'])->name('users.destroy');
 });

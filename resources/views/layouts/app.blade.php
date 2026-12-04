@@ -34,6 +34,10 @@
                                class="px-3 py-2 rounded-lg text-sm font-medium transition {{ request()->routeIs('routers.*') ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white hover:bg-zinc-900' }}">
                                 Manajemen Router
                             </a>
+                            <a href="{{ route('users.index') }}"
+                               class="px-3 py-2 rounded-lg text-sm font-medium transition {{ request()->routeIs('users.*') ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white hover:bg-zinc-900' }}">
+                                Pengguna
+                            </a>
                             <a href="{{ route('settings.index') }}"
                                class="px-3 py-2 rounded-lg text-sm font-medium transition {{ request()->routeIs('settings.*') ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white hover:bg-zinc-900' }}">
                                 Pengaturan
@@ -67,6 +71,10 @@
                     <a href="{{ route('routers.index') }}"
                        class="px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap {{ request()->routeIs('routers.*') ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white' }}">
                         Manajemen Router
+                    </a>
+                    <a href="{{ route('users.index') }}"
+                       class="px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap {{ request()->routeIs('users.*') ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white' }}">
+                        Pengguna
                     </a>
                     <a href="{{ route('settings.index') }}"
                        class="px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap {{ request()->routeIs('settings.*') ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white' }}">
