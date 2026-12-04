@@ -1,14 +1,19 @@
 # ==============================================================================
-# MikroTik RouterOS v7.18+ Monitoring Ingest Script (Optimized Low-CPU)
+# MikroTik RouterOS v7.18+ Monitoring Ingest Script (Ultra-Ringan & Anti-Hang)
 # Fitur:
 #   - Auto-Detect WAN/ISP (Interface List "WAN" / Route 0.0.0.0/0)
-#   - Monitoring Client DHCP Leases + Sampling Ringan Koneksi/Domain (DNS Cache)
-#   - Auto-Blokir Client via response POST /api/ingest (1x HTTPS fetch saja)
+#   - Monitoring Client DHCP Leases + Auto-Blokir Client via Firewall Address-List
+#   - Overlap Lock (mencegah job bertumpuk jika run sebelumnya masih berjalan)
 # Paste ke Winbox -> New Terminal
 # ==============================================================================
 
 /system script remove [find name="monitoring-mikrotik-ingest"]
 /system script add name="monitoring-mikrotik-ingest" policy=read,write,test,policy source={
+    # --- Overlap Lock: jangan jalankan jika job sebelumnya masih aktif ---
+    :if ([:len [/system script job find script="monitoring-mikrotik-ingest"]] > 1) do={
+        :return ""
+    }
+
     # --- Konfigurasi Server & Token ---
     :local apiUrl "https://DOMAIN_HOSTING/api/ingest"
     :local apiToken "YOUR_ROUTER_API_TOKEN"
@@ -19,10 +24,11 @@
     # --- IP target ping default untuk cek koneksi internet tiap ISP ---
     :local defaultPingTarget "8.8.8.8"
 
-    # --- Monitoring Client DHCP Leases & Aktivitas (true/false) ---
-    # Ubah monitorClientActivity ke false jika router memiliki >3000 koneksi aktif bersamaan
+    # --- Monitoring Client DHCP Leases ---
+    # monitorClientActivity diset false secara default agar CPU router tetap rendah (<5%).
+    # Ubah ke true hanya jika router berspesifikasi tinggi (CCR/CHR) & koneksi aktif sedikit.
     :local monitorClients true
-    :local monitorClientActivity true
+    :local monitorClientActivity false
 
     # --- Opsional: Override manual {label; interface; vrf-atau-table; ping-target} ---
     :local manualIspList [:toarray ""]
@@ -76,7 +82,7 @@
         :return $lbl
     }
 
-    # --- Helper: Probe 1 ISP dan kembalikan JSON object ---
+    # --- Helper: Probe 1 ISP (cepat, interval 200ms) ---
     :local probeIsp do={
         :local received 0
         :local totalMs 0
@@ -96,7 +102,7 @@
         :if ($ifRunning = true && $isActive = true) do={
             :if ($rtable != "main" && $rtable != "") do={
                 :do {
-                    :set results [/ping $target count=2 vrf=$rtable as-value]
+                    :set results [/ping $target count=2 interval=200ms vrf=$rtable as-value]
                 } on-error={
                     :do {
                         :local addrId [:pick [/ip address find interface=$iface disabled=no] 0]
@@ -107,13 +113,13 @@
                             :if ([:typeof $slashPos] = "num") do={
                                 :set srcIp [:pick $addrCidr 0 $slashPos]
                             }
-                            :set results [/ping $target count=2 src-address=$srcIp as-value]
+                            :set results [/ping $target count=2 interval=200ms src-address=$srcIp as-value]
                         }
                     } on-error={}
                 }
             } else={
                 :do {
-                    :set results [/ping $target count=2 as-value]
+                    :set results [/ping $target count=2 interval=200ms as-value]
                 } on-error={}
             }
 
@@ -145,7 +151,7 @@
                 :set results [:toarray ""]
                 :set totalMs 0
                 :do {
-                    :set results [/ping $gwIp count=2 as-value]
+                    :set results [/ping $gwIp count=2 interval=200ms as-value]
                 } on-error={}
 
                 :foreach r in=$results do={
@@ -340,94 +346,87 @@
         :set wanTxBps ($traffic->"tx-bits-per-second")
     } on-error={}
 
-    # --- 4. Monitoring Client DHCP Leases + Sampling Ringan Koneksi (Maks 25 koneksi, DNS ter-cache) ---
+    # --- 4. Monitoring Client DHCP Leases (ringan, tanpa scan tabel koneksi kecuali diaktifkan) ---
     :local clientsJson ""
     :local firstClient true
 
     :if ($monitorClients = true) do={
         :local connCountByIp [:toarray ""]
         :local connActsByIp [:toarray ""]
-        :local totalConns 0
-        :do {
-            :set totalConns [/ip firewall connection print count-only]
-        } on-error={}
 
-        :if ($monitorClientActivity = true && $cpuLoad < 60 && $totalConns < 3000) do={
-            :local connIds [:toarray ""]
-            :do {
-                :set connIds [:pick [/ip firewall connection find] 0 25]
-            } on-error={}
+        :if ($monitorClientActivity = true && $cpuLoad < 50) do={
+            :local totalConns 0
+            :do { :set totalConns [/ip firewall connection print count-only] } on-error={}
 
-            :local dnsMemo [:toarray ""]
-            :local seenClientDst "|"
-            :foreach cid in=$connIds do={
-                :do {
-                    :local srcRaw [:tostr [/ip firewall connection get $cid src-address]]
-                    :local dstRaw [:tostr [/ip firewall connection get $cid dst-address]]
-                    :local proto [:tostr [/ip firewall connection get $cid protocol]]
-                    :if ([:len $proto] = 0) do={ :set proto "tcp" }
+            :if ($totalConns < 1500) do={
+                :local connIds [:toarray ""]
+                :do { :set connIds [:pick [/ip firewall connection find] 0 20] } on-error={}
 
-                    :local srcIp $srcRaw
-                    :local sCol [:find $srcRaw ":"]
-                    :if ([:typeof $sCol] = "num") do={ :set srcIp [:pick $srcRaw 0 $sCol] }
+                :local dnsMemo [:toarray ""]
+                :local seenClientDst "|"
+                :foreach cid in=$connIds do={
+                    :do {
+                        :local srcRaw [:tostr [/ip firewall connection get $cid src-address]]
+                        :local dstRaw [:tostr [/ip firewall connection get $cid dst-address]]
+                        :local proto [:tostr [/ip firewall connection get $cid protocol]]
+                        :if ([:len $proto] = 0) do={ :set proto "tcp" }
 
-                    :local dstIp $dstRaw
-                    :local dstPort "null"
-                    :local dCol [:find $dstRaw ":"]
-                    :if ([:typeof $dCol] = "num") do={
-                        :set dstIp [:pick $dstRaw 0 $dCol]
-                        :set dstPort [:pick $dstRaw ($dCol + 1) [:len $dstRaw]]
-                    }
+                        :local srcIp $srcRaw
+                        :local sCol [:find $srcRaw ":"]
+                        :if ([:typeof $sCol] = "num") do={ :set srcIp [:pick $srcRaw 0 $sCol] }
 
-                    :if ([:typeof [:find $srcIp "."]] = "num" && [:typeof [:find $dstIp "."]] = "num") do={
-                        :local prevCnt 0
-                        :if ([:typeof ($connCountByIp->$srcIp)] = "num") do={
-                            :set prevCnt ($connCountByIp->$srcIp)
+                        :local dstIp $dstRaw
+                        :local dstPort "null"
+                        :local dCol [:find $dstRaw ":"]
+                        :if ([:typeof $dCol] = "num") do={
+                            :set dstIp [:pick $dstRaw 0 $dCol]
+                            :set dstPort [:pick $dstRaw ($dCol + 1) [:len $dstRaw]]
                         }
-                        :set ($connCountByIp->$srcIp) ($prevCnt + 1)
 
-                        :local p1 [:pick $dstIp 0 3]
-                        :local p2 [:pick $dstIp 0 8]
-                        :if ($p1 != "10." && $p2 != "192.168." && $p1 != "127") do={
-                            :local pairKey ("|" . $srcIp . ">" . $dstIp . ":" . $dstPort . "|")
-                            :if ([:typeof [:find $seenClientDst $pairKey]] != "num") do={
-                                :set seenClientDst ($seenClientDst . $srcIp . ">" . $dstIp . ":" . $dstPort . "|")
+                        :if ([:typeof [:find $srcIp "."]] = "num" && [:typeof [:find $dstIp "."]] = "num") do={
+                            :local prevCnt 0
+                            :if ([:typeof ($connCountByIp->$srcIp)] = "num") do={ :set prevCnt ($connCountByIp->$srcIp) }
+                            :set ($connCountByIp->$srcIp) ($prevCnt + 1)
 
-                                :local domainName ""
-                                :if ([:typeof ($dnsMemo->$dstIp)] = "str") do={
-                                    :set domainName ($dnsMemo->$dstIp)
-                                } else={
-                                    :do {
-                                        :local dnsId [:pick [/ip dns cache find where data=$dstIp type="A"] 0]
-                                        :if ([:typeof $dnsId] = "id") do={
-                                            :set domainName [$cleanStr val=[/ip dns cache get $dnsId name]]
-                                        }
-                                    } on-error={}
-                                    :set ($dnsMemo->$dstIp) $domainName
-                                }
+                            :local p1 [:pick $dstIp 0 3]
+                            :local p2 [:pick $dstIp 0 8]
+                            :if ($p1 != "10." && $p2 != "192.168." && $p1 != "127") do={
+                                :local pairKey ("|" . $srcIp . ">" . $dstIp . ":" . $dstPort . "|")
+                                :if ([:typeof [:find $seenClientDst $pairKey]] != "num") do={
+                                    :set seenClientDst ($seenClientDst . $srcIp . ">" . $dstIp . ":" . $dstPort . "|")
 
-                                :local curJson ""
-                                :if ([:typeof ($connActsByIp->$srcIp)] = "str") do={
-                                    :set curJson ($connActsByIp->$srcIp)
-                                }
-                                :local entry ("{\"domain\":\"" . $domainName . "\",\"dst_address\":\"" . $dstIp . "\",\"dst_port\":" . $dstPort . ",\"protocol\":\"" . $proto . "\"}")
-                                :if ([:len $curJson] = 0) do={
-                                    :set ($connActsByIp->$srcIp) $entry
-                                } else={
-                                    :if ([:len $curJson] < 700) do={
-                                        :set ($connActsByIp->$srcIp) ($curJson . "," . $entry)
+                                    :local domainName ""
+                                    :if ([:typeof ($dnsMemo->$dstIp)] = "str") do={
+                                        :set domainName ($dnsMemo->$dstIp)
+                                    } else={
+                                        :do {
+                                            :local dnsId [:pick [/ip dns cache find where data=$dstIp type="A"] 0]
+                                            :if ([:typeof $dnsId] = "id") do={
+                                                :set domainName [$cleanStr val=[/ip dns cache get $dnsId name]]
+                                            }
+                                        } on-error={}
+                                        :set ($dnsMemo->$dstIp) $domainName
+                                    }
+
+                                    :local curJson ""
+                                    :if ([:typeof ($connActsByIp->$srcIp)] = "str") do={ :set curJson ($connActsByIp->$srcIp) }
+                                    :local entry ("{\"domain\":\"" . $domainName . "\",\"dst_address\":\"" . $dstIp . "\",\"dst_port\":" . $dstPort . ",\"protocol\":\"" . $proto . "\"}")
+                                    :if ([:len $curJson] = 0) do={
+                                        :set ($connActsByIp->$srcIp) $entry
+                                    } else={
+                                        :if ([:len $curJson] < 700) do={ :set ($connActsByIp->$srcIp) ($curJson . "," . $entry) }
                                     }
                                 }
                             }
                         }
-                    }
-                } on-error={}
+                    } on-error={}
+                }
             }
         }
 
         :local leases [:toarray ""]
         :do {
-            :set leases [/ip dhcp-server lease print as-value where disabled=no]
+            :set leases [/ip dhcp-server lease print as-value where disabled=no status="bound"]
         } on-error={}
 
         :foreach lease in=$leases do={
@@ -442,13 +441,9 @@
                     :local cServer [$cleanStr val=($lease->"server")]
                     :local cExpires [$cleanStr val=($lease->"expires-after")]
                     :local activeConns 0
-                    :if ([:typeof ($connCountByIp->$cIp)] = "num") do={
-                        :set activeConns ($connCountByIp->$cIp)
-                    }
+                    :if ([:typeof ($connCountByIp->$cIp)] = "num") do={ :set activeConns ($connCountByIp->$cIp) }
                     :local actsJson ""
-                    :if ([:typeof ($connActsByIp->$cIp)] = "str") do={
-                        :set actsJson ($connActsByIp->$cIp)
-                    }
+                    :if ([:typeof ($connActsByIp->$cIp)] = "str") do={ :set actsJson ($connActsByIp->$cIp) }
 
                     :if (!$firstClient) do={ :set clientsJson ($clientsJson . ",") }
                     :set firstClient false
