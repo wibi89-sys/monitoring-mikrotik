@@ -15,6 +15,11 @@
                 <a href="{{ route('routers.show', $router) }}" class="hover:text-white">{{ $router->router_name }}</a>
                 <span class="text-zinc-700">/</span>
                 <a href="{{ route('routers.clients.index', $router) }}" class="hover:text-white">Client LAN</a>
+                @if ($client->bandwidth_limit)
+                    <span class="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/15 px-3 py-1 text-xs font-mono font-medium text-amber-300">
+                        Limit {{ $client->bandwidth_limit }} ({{ $client->limit_applied ? 'Aktif' : 'Pending' }})
+                    </span>
+                @endif
             </div>
             <div class="flex flex-wrap items-center gap-2.5 mt-2">
                 <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">{{ $client->hostname ?: 'Unknown Device' }}</h1>
@@ -25,6 +30,11 @@
                 @else
                     <span class="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/15 px-3 py-1 text-xs font-medium text-emerald-400">
                         Akses Diizinkan
+                    </span>
+                @endif
+                @if ($client->bandwidth_limit)
+                    <span class="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/15 px-3 py-1 text-xs font-mono font-medium text-amber-300">
+                        Limit {{ $client->bandwidth_limit }} ({{ $client->limit_applied ? 'Aktif' : 'Pending' }})
                     </span>
                 @endif
             </div>
@@ -39,6 +49,17 @@
 
         @if ($canBlockClients)
             <div class="flex flex-wrap items-center gap-2">
+                <form method="POST" action="{{ route('routers.clients.limit', [$router, $client]) }}" class="flex items-center gap-2">
+                    @csrf
+                    <input type="text" name="bandwidth_limit" value="{{ old('bandwidth_limit', $client->bandwidth_limit) }}"
+                           placeholder="Up/Down e.g. 2M/5M"
+                           class="w-36 sm:w-44 rounded-xl border border-zinc-700 bg-zinc-950 px-3 py-2 text-xs font-mono text-white placeholder-zinc-500 focus:border-cyan-500 focus:outline-none">
+                    <button type="submit"
+                            class="rounded-xl border border-amber-500/30 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500/25 transition cursor-pointer">
+                        Set Limit
+                    </button>
+                </form>
+
                 <form method="POST" action="{{ route('routers.clients.toggle-block', [$router, $client]) }}" class="flex-1 sm:flex-none">
                     @csrf
                     @if ($client->is_blocked)
@@ -64,6 +85,11 @@
                         Hapus
                     </button>
                 </form>
+                @if ($client->bandwidth_limit)
+                    <span class="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/15 px-3 py-1 text-xs font-mono font-medium text-amber-300">
+                        Limit {{ $client->bandwidth_limit }} ({{ $client->limit_applied ? 'Aktif' : 'Pending' }})
+                    </span>
+                @endif
             </div>
         @endif
     </div>
@@ -83,16 +109,36 @@
                         <span class="shrink-0 inline-flex items-center rounded-md border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-[11px] font-mono text-cyan-300">
                             {{ $activity->serviceLabel() }}@if($activity->dst_port):{{ $activity->dst_port }}@endif
                         </span>
-                    </div>
+                        @if ($client->bandwidth_limit)
+                    <span class="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/15 px-3 py-1 text-xs font-mono font-medium text-amber-300">
+                        Limit {{ $client->bandwidth_limit }} ({{ $client->limit_applied ? 'Aktif' : 'Pending' }})
+                    </span>
+                @endif
+            </div>
                     <div class="flex items-center justify-between text-xs text-zinc-400">
                         <span class="font-mono">{{ $activity->dst_address }}</span>
                         <span>{{ $activity->hit_count }}x • {{ $activity->last_seen_at?->diffForHumans() }}</span>
-                    </div>
-                </div>
+                        @if ($client->bandwidth_limit)
+                    <span class="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/15 px-3 py-1 text-xs font-mono font-medium text-amber-300">
+                        Limit {{ $client->bandwidth_limit }} ({{ $client->limit_applied ? 'Aktif' : 'Pending' }})
+                    </span>
+                @endif
+            </div>
+                    @if ($client->bandwidth_limit)
+                    <span class="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/15 px-3 py-1 text-xs font-mono font-medium text-amber-300">
+                        Limit {{ $client->bandwidth_limit }} ({{ $client->limit_applied ? 'Aktif' : 'Pending' }})
+                    </span>
+                @endif
+            </div>
             @empty
                 <div class="px-4 py-10 text-center text-sm text-zinc-500">
                     Belum ada aktivitas koneksi yang tercatat untuk client ini.
-                </div>
+                    @if ($client->bandwidth_limit)
+                    <span class="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/15 px-3 py-1 text-xs font-mono font-medium text-amber-300">
+                        Limit {{ $client->bandwidth_limit }} ({{ $client->limit_applied ? 'Aktif' : 'Pending' }})
+                    </span>
+                @endif
+            </div>
             @endforelse
         </div>
 

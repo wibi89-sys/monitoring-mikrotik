@@ -26,6 +26,7 @@ class Router extends Model
         'public_ip',
         'last_seen',
         'status',
+        'last_alerted_at',
     ];
 
     /**
@@ -35,6 +36,7 @@ class Router extends Model
     {
         return [
             'last_seen' => 'datetime',
+            'last_alerted_at' => 'datetime',
         ];
     }
 
@@ -79,5 +81,10 @@ class Router extends Model
     public function users(): BelongsToMany
     {
         return $this->belongsToMany(User::class)->withTimestamps();
+    }
+
+    public function hosts(): HasMany
+    {
+        return $this->hasMany(RouterHost::class);
     }
 }

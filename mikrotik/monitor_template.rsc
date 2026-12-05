@@ -195,7 +195,51 @@
         :return ("{\"label\":\"" . $label . "\",\"interface\":\"" . $iface . "\"" . $gwJson . ",\"ping_target\":\"" . $effectiveTarget . "\",\"latency_ms\":" . $latencyJson . ",\"status\":\"" . $pingStatus . "\"}")
     }
 
-    # --- 1. Kumpulkan IP yang sudah terblokir di address-list ---
+    # --- Helper ping local static host ---
+    :local probeHost do={
+        :local ip $1
+        :local pingStatus "down"
+        :local latencyJson "null"
+        :local received 0
+        :local totalMs 0
+        :local results [:toarray ""]
+
+        :do {
+            :set results [/ping $ip count=2 interval=200ms as-value]
+        } on-error={}
+
+        :foreach r in=$results do={
+            :if ([:typeof ($r->"time")] = "time") do={
+                :set received ($received + 1)
+                :local tStr [:tostr ($r->"time")]
+                :local colonPos [:find $tStr ":"]
+                :local msPos [:find $tStr "ms"]
+
+                :if ([:typeof $colonPos] = "num") do={
+                    :local secPart [:tonum [:pick $tStr 6 8]]
+                    :local msStr [:pick $tStr 9 12]
+                    :local msPart 0
+                    :if ([:len $msStr] > 0) do={ :set msPart [:tonum $msStr] }
+                    :set totalMs ($totalMs + ($secPart * 1000) + $msPart)
+                } else={
+                    :if ([:typeof $msPos] = "num") do={
+                        :set totalMs ($totalMs + [:tonum [:pick $tStr 0 $msPos]])
+                    } else={
+                        :set totalMs ($totalMs + 1)
+                    }
+                }
+            }
+        }
+
+        :if ($received > 0) do={
+            :set pingStatus "up"
+            :set latencyJson [:tostr ($totalMs / $received)]
+        }
+
+        :return ("{\"ip_address\":\"" . $ip . "\",\"latency_ms\":" . $latencyJson . ",\"status\":\"" . $pingStatus . "\"}")
+    }
+
+    # --- 1. Kumpulkan IP terblokir & queue limit yang aktif ---
     :local appliedBlockedJson ""
     :local firstBlk true
     :do {
@@ -204,6 +248,42 @@
             :if (!$firstBlk) do={ :set appliedBlockedJson ($appliedBlockedJson . ",") }
             :set firstBlk false
             :set appliedBlockedJson ($appliedBlockedJson . "\"" . $bIp . "\"")
+        }
+    } on-error={}
+
+    :local appliedLimitsJson ""
+    :local firstLim true
+    :do {
+        :foreach qId in=[/queue simple find comment~"^monitoring-mikrotik:" disabled=no] do={
+            :local qComment [:tostr [/queue simple get $qId comment]]
+            :if ([:len $qComment] > 20) do={
+                :local qIp [:pick $qComment 20 [:len $qComment]]
+                :local barPos [:find $qIp "|"]
+                :if ([:typeof $barPos] = "num") do={
+                    :set qIp [:pick $qIp 0 $barPos]
+                }
+                :local qMax [:tostr [/queue simple get $qId max-limit]]
+                :if ([:len $qIp] > 0 && [:len $qMax] > 0) do={
+                    :if (!$firstLim) do={ :set appliedLimitsJson ($appliedLimitsJson . ",") }
+                    :set firstLim false
+                    :set appliedLimitsJson ($appliedLimitsJson . "{\"ip\":\"" . $qIp . "\",\"max_limit\":\"" . $qMax . "\"}")
+                }
+            }
+        }
+    } on-error={}
+
+    # --- 1b. Ping perangkat internal / IP statis (daftar monitoring_watch_hosts) ---
+    :local hostsJson ""
+    :local firstHost true
+    :do {
+        :foreach hAddrId in=[/ip firewall address-list find list="monitoring_watch_hosts" disabled=no] do={
+            :local hIp [:tostr [/ip firewall address-list get $hAddrId address]]
+            :if ([:len $hIp] > 0 && [:len $hostsJson] < 8000) do={
+                :local hJson [$probeHost $hIp]
+                :if (!$firstHost) do={ :set hostsJson ($hostsJson . ",") }
+                :set firstHost false
+                :set hostsJson ($hostsJson . $hJson)
+            }
         }
     } on-error={}
 
@@ -476,8 +556,8 @@
         }
     }
 
-    # --- 5. Kirim ke Server (1x HTTPS fetch) & Sync Blokir dari Response JSON ---
-    :local payload ("{\"board_name\":\"" . $boardName . "\",\"ros_version\":\"" . $rosVersion . "\",\"serial_number\":\"" . $serialNumber . "\",\"uptime\":\"" . $uptime . "\",\"cpu_load\":" . $cpuLoad . ",\"free_memory\":" . $freeMem . ",\"total_memory\":" . $totalMem . ",\"wan_rx_bps\":" . $wanRxBps . ",\"wan_tx_bps\":" . $wanTxBps . ",\"applied_blocked_ips\":[" . $appliedBlockedJson . "],\"isps\":[" . $ispJson . "],\"clients\":[" . $clientsJson . "]}")
+    # --- 5. Kirim ke Server (1x HTTPS fetch) & Sync Blokir, Watch Hosts & Simple Queue ---
+    :local payload ("{\"board_name\":\"" . $boardName . "\",\"ros_version\":\"" . $rosVersion . "\",\"serial_number\":\"" . $serialNumber . "\",\"uptime\":\"" . $uptime . "\",\"cpu_load\":" . $cpuLoad . ",\"free_memory\":" . $freeMem . ",\"total_memory\":" . $totalMem . ",\"wan_rx_bps\":" . $wanRxBps . ",\"wan_tx_bps\":" . $wanTxBps . ",\"applied_blocked_ips\":[" . $appliedBlockedJson . "],\"applied_limits\":[" . $appliedLimitsJson . "],\"isps\":[" . $ispJson . "],\"hosts\":[" . $hostsJson . "],\"clients\":[" . $clientsJson . "]}")
 
     :do {
         :local fetchRes [/tool fetch url=$apiUrl http-method=post http-header-field=("Content-Type: application/json,X-API-Token: " . $apiToken) http-data=$payload as-value output=user]
@@ -486,6 +566,8 @@
         :if ([:len $respData] > 0) do={
             :do {
                 :local parsed [:deserialize from=json value=$respData]
+
+                # Sync daftar IP blokir firewall
                 :local desiredBlocked ($parsed->"blocked_ips")
                 :if ([:typeof $desiredBlocked] != "array") do={
                     :set desiredBlocked [:toarray ""]
@@ -509,6 +591,75 @@
                             /ip firewall address-list add list="monitoring_blocked" address=$bIp comment="Blocked via monitoring-mikrotik"
                         }
                         /ip firewall connection remove [find src-address~("^" . $bIp . ":")]
+                    }
+                }
+
+                # Sync daftar IP statis (watch_hosts)
+                :local desiredWatch ($parsed->"watch_hosts")
+                :if ([:typeof $desiredWatch] != "array") do={
+                    :set desiredWatch [:toarray ""]
+                }
+
+                :foreach hAddrId in=[/ip firewall address-list find list="monitoring_watch_hosts"] do={
+                    :local curHostIp [:tostr [/ip firewall address-list get $hAddrId address]]
+                    :local keepHost false
+                    :foreach wIp in=$desiredWatch do={
+                        :if ([:tostr $wIp] = $curHostIp) do={ :set keepHost true }
+                    }
+                    :if ($keepHost = false) do={
+                        /ip firewall address-list remove $hAddrId
+                    }
+                }
+
+                :foreach wIp in=$desiredWatch do={
+                    :local sIp [:tostr $wIp]
+                    :if ([:len $sIp] > 0) do={
+                        :if ([:len [/ip firewall address-list find list="monitoring_watch_hosts" address=$sIp]] = 0) do={
+                            /ip firewall address-list add list="monitoring_watch_hosts" address=$sIp comment="Static host via monitoring-mikrotik"
+                        }
+                    }
+                }
+
+                # Sync Simple Queue bandwidth limits
+                :local desiredLimits ($parsed->"client_limits")
+                :if ([:typeof $desiredLimits] != "array") do={
+                    :set desiredLimits [:toarray ""]
+                }
+
+                :foreach qId in=[/queue simple find comment~"^monitoring-mikrotik:"] do={
+                    :local qComment [:tostr [/queue simple get $qId comment]]
+                    :local qIp ""
+                    :if ([:len $qComment] > 20) do={
+                        :set qIp [:pick $qComment 20 [:len $qComment]]
+                        :local barPos [:find $qIp "|"]
+                        :if ([:typeof $barPos] = "num") do={
+                            :set qIp [:pick $qIp 0 $barPos]
+                        }
+                    }
+                    :local keepLim false
+                    :foreach lim in=$desiredLimits do={
+                        :if ([:tostr ($lim->"ip")] = $qIp) do={ :set keepLim true }
+                    }
+                    :if ($keepLim = false) do={
+                        /queue simple remove $qId
+                    }
+                }
+
+                :foreach lim in=$desiredLimits do={
+                    :local lIp [:tostr ($lim->"ip")]
+                    :local lMax [:tostr ($lim->"max_limit")]
+                    :local lTag ("monitoring-mikrotik:" . $lIp . "|" . $lMax)
+                    :if ([:len $lIp] > 0 && [:len $lMax] > 0) do={
+                        :local existingQ [/queue simple find name=("mm-limit-" . $lIp)]
+                        :if ([:len $existingQ] = 0) do={
+                            /queue simple add name=("mm-limit-" . $lIp) target=($lIp . "/32") max-limit=$lMax comment=$lTag
+                        } else={
+                            :local firstQId ($existingQ->0)
+                            :local curTag [:tostr [/queue simple get $firstQId comment]]
+                            :if ($curTag != $lTag) do={
+                                /queue simple set $firstQId target=($lIp . "/32") max-limit=$lMax comment=$lTag disabled=no
+                            }
+                        }
                     }
                 }
             } on-error={}

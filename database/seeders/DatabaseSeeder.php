@@ -29,6 +29,8 @@ class DatabaseSeeder extends Seeder
 
         $defaultSettings = [
             'offline_timeout_minutes' => '3',
+            'isp_down_threshold' => '2',
+            'alert_cooldown_minutes' => '5',
             'notification_channel' => 'none',
             'fonnte_api_url' => 'https://api.fonnte.com/send',
             'fonnte_token' => '',

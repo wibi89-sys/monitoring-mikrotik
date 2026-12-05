@@ -6,12 +6,25 @@ use App\Models\AlertLog;
 use App\Models\Router;
 use App\Models\Setting;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class NotificationService
 {
+    /**
+     * Check whether enough cooldown minutes have elapsed since the last alert.
+     */
+    public static function cooldownElapsed(?CarbonInterface $lastAlertedAt, int $cooldownMinutes): bool
+    {
+        if ($cooldownMinutes <= 0 || $lastAlertedAt === null) {
+            return true;
+        }
+
+        return $lastAlertedAt->lte(now()->subMinutes($cooldownMinutes));
+    }
+
     /**
      * Record an alert log entry and attempt to send its notification.
      */

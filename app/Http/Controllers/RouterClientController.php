@@ -107,6 +107,34 @@ class RouterClientController extends Controller
         return back()->with('success', $message);
     }
 
+    public function updateLimit(Request $request, Router $router, RouterClient $client): RedirectResponse
+    {
+        /** @var User $user */
+        $user = $request->user();
+        abort_unless($user->hasPermission('block_clients') && $user->canAccessRouter($router), 403);
+        abort_unless($client->router_id === $router->id, 404);
+
+        $validated = $request->validate([
+            'bandwidth_limit' => ['nullable', 'string', 'max:32', 'regex:/^\d+[kKmMgG]?\/\d+[kKmMgG]?$/'],
+        ], [
+            'bandwidth_limit.regex' => 'Format limit bandwidth harus Upload/Download, contoh: 2M/2M atau 512k/1M.',
+        ]);
+
+        $limit = trim((string) ($validated['bandwidth_limit'] ?? ''));
+
+        $client->update([
+            'bandwidth_limit' => $limit !== '' ? $limit : null,
+            'limit_applied' => false,
+        ]);
+
+        $label = $client->hostname ?: $client->ip_address;
+        $message = $limit !== ''
+            ? "Limit bandwidth {$label} ({$client->ip_address}) diatur ke {$limit} (sinkronisasi otomatis ≤ 1 menit)."
+            : "Limit bandwidth untuk {$label} ({$client->ip_address}) dihapus (Unlimited).";
+
+        return back()->with('success', $message);
+    }
+
     public function destroy(Request $request, Router $router, RouterClient $client): RedirectResponse
     {
         /** @var User $user */

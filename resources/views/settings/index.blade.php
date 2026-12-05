@@ -15,16 +15,44 @@
                 @method('PUT')
 
                 <div>
-                    <h2 class="text-sm font-semibold text-white mb-3">Monitoring &amp; Timeout</h2>
-                    <label for="offline_timeout_minutes" class="block text-sm text-zinc-300 mb-1.5">
-                        Timeout Router Offline (menit)
-                    </label>
-                    <input id="offline_timeout_minutes" name="offline_timeout_minutes" type="number" min="1" max="1440"
-                           value="{{ old('offline_timeout_minutes', $settings['offline_timeout_minutes']) }}"
-                           class="w-full sm:w-48 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-white focus:border-cyan-500 focus:outline-none">
-                    <p class="mt-1 text-xs text-zinc-500">
-                        Router akan ditandai offline jika tidak mengirim metrik melebihi jumlah menit ini.
-                    </p>
+                    <h2 class="text-sm font-semibold text-white mb-3">Monitoring, Anti-Flapping &amp; Timeout</h2>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                            <label for="offline_timeout_minutes" class="block text-sm text-zinc-300 mb-1.5">
+                                Timeout Router Offline (menit)
+                            </label>
+                            <input id="offline_timeout_minutes" name="offline_timeout_minutes" type="number" min="1" max="1440"
+                                   value="{{ old('offline_timeout_minutes', $settings['offline_timeout_minutes']) }}"
+                                   class="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-white focus:border-cyan-500 focus:outline-none">
+                            <p class="mt-1 text-xs text-zinc-500">
+                                Router ditandai offline jika tidak ada metrik melebihi menit ini.
+                            </p>
+                        </div>
+
+                        <div>
+                            <label for="isp_down_threshold" class="block text-sm text-zinc-300 mb-1.5">
+                                Ambang Kegagalan Berturut (Anti-Flapping)
+                            </label>
+                            <input id="isp_down_threshold" name="isp_down_threshold" type="number" min="1" max="10"
+                                   value="{{ old('isp_down_threshold', $settings['isp_down_threshold'] ?? 2) }}"
+                                   class="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-white focus:border-cyan-500 focus:outline-none">
+                            <p class="mt-1 text-xs text-zinc-500">
+                                Alert ISP / Host Down baru dikirim setelah gagal ping berturut-turut N kali (default: 2).
+                            </p>
+                        </div>
+
+                        <div>
+                            <label for="alert_cooldown_minutes" class="block text-sm text-zinc-300 mb-1.5">
+                                Jeda Cooldown Alert (menit)
+                            </label>
+                            <input id="alert_cooldown_minutes" name="alert_cooldown_minutes" type="number" min="0" max="1440"
+                                   value="{{ old('alert_cooldown_minutes', $settings['alert_cooldown_minutes'] ?? 5) }}"
+                                   class="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-white focus:border-cyan-500 focus:outline-none">
+                            <p class="mt-1 text-xs text-zinc-500">
+                                Jeda minimum antar alert untuk ISP / Host / Router yang sama (0 = tanpa jeda).
+                            </p>
+                        </div>
+                    </div>
                 </div>
 
                 <hr class="border-zinc-800">

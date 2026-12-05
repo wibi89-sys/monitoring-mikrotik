@@ -108,6 +108,38 @@
                         </div>
                     @endif
 
+                    <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-950/60 px-3 py-2">
+                        <div class="text-xs">
+                            <span class="text-zinc-400">Limit BW:</span>
+                            @if ($client->bandwidth_limit)
+                                <span class="font-mono font-medium text-amber-300">{{ $client->bandwidth_limit }}</span>
+                                <span class="text-[11px] {{ $client->limit_applied ? 'text-emerald-400' : 'text-zinc-500' }}">
+                                    ({{ $client->limit_applied ? 'Aktif' : 'Pending' }})
+                                </span>
+                            @else
+                                <span class="text-zinc-500">Unlimited</span>
+                            @endif
+                        </div>
+                        @if ($canBlockClients)
+                            @php
+                                $presets = ['' => 'Unlimited', '512k/512k' => '512K', '1M/1M' => '1M/1M', '2M/2M' => '2M/2M', '5M/5M' => '5M/5M', '10M/10M' => '10M/10M'];
+                                $isCustom = $client->bandwidth_limit && !array_key_exists($client->bandwidth_limit, $presets);
+                            @endphp
+                            <form method="POST" action="{{ route('routers.clients.limit', [$router, $client]) }}">
+                                @csrf
+                                <select name="bandwidth_limit" onchange="this.form.submit()"
+                                        class="rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1 text-xs font-mono text-white focus:border-cyan-500 focus:outline-none cursor-pointer">
+                                    @foreach ($presets as $val => $label)
+                                        <option value="{{ $val }}" @selected(($client->bandwidth_limit ?? '') === $val)>{{ $label }}</option>
+                                    @endforeach
+                                    @if ($isCustom)
+                                        <option value="{{ $client->bandwidth_limit }}" selected>{{ $client->bandwidth_limit }}</option>
+                                    @endif
+                                </select>
+                            </form>
+                        @endif
+                    </div>
+
                     <div class="flex gap-2 pt-1">
                         <a href="{{ route('routers.clients.show', [$router, $client]) }}"
                            class="flex-1 rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-200 text-center">
@@ -148,6 +180,7 @@
                         <th class="px-4 py-3.5 text-left font-medium">IP &amp; MAC</th>
                         <th class="px-4 py-3.5 text-left font-medium">Status Lease</th>
                         <th class="px-4 py-3.5 text-left font-medium">Aktivitas Terbaru</th>
+                        <th class="px-4 py-3.5 text-left font-medium">Limit Bandwidth</th>
                         <th class="px-4 py-3.5 text-left font-medium">Akses</th>
                         <th class="px-5 py-3.5 text-right font-medium">Aksi</th>
                     </tr>
@@ -196,6 +229,39 @@
                                 </div>
                             </td>
                             <td class="px-4 py-4 whitespace-nowrap">
+                                @if ($canBlockClients)
+                                    @php
+                                        $presets = ['' => 'Unlimited', '512k/512k' => '512k/512k', '1M/1M' => '1M/1M', '2M/2M' => '2M/2M', '5M/5M' => '5M/5M', '10M/10M' => '10M/10M'];
+                                        $isCustom = $client->bandwidth_limit && !array_key_exists($client->bandwidth_limit, $presets);
+                                    @endphp
+                                    <form method="POST" action="{{ route('routers.clients.limit', [$router, $client]) }}" class="flex items-center gap-1.5">
+                                        @csrf
+                                        <select name="bandwidth_limit" onchange="this.form.submit()"
+                                                class="rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-1 text-xs font-mono text-white focus:border-cyan-500 focus:outline-none cursor-pointer">
+                                            @foreach ($presets as $val => $label)
+                                                <option value="{{ $val }}" @selected(($client->bandwidth_limit ?? '') === $val)>{{ $label }}</option>
+                                            @endforeach
+                                            @if ($isCustom)
+                                                <option value="{{ $client->bandwidth_limit }}" selected>{{ $client->bandwidth_limit }}</option>
+                                            @endif
+                                        </select>
+                                        @if ($client->bandwidth_limit)
+                                            <span title="{{ $client->limit_applied ? 'Simple Queue aktif di MikroTik' : 'Menunggu sinkronisasi ke MikroTik' }}"
+                                                  class="h-2 w-2 rounded-full {{ $client->limit_applied ? 'bg-emerald-400' : 'bg-amber-400' }}"></span>
+                                        @endif
+                                    </form>
+                                @else
+                                    @if ($client->bandwidth_limit)
+                                        <span class="font-mono text-xs text-amber-300">{{ $client->bandwidth_limit }}</span>
+                                        <span class="block text-[11px] {{ $client->limit_applied ? 'text-emerald-400' : 'text-zinc-500' }}">
+                                            {{ $client->limit_applied ? 'Aktif' : 'Pending' }}
+                                        </span>
+                                    @else
+                                        <span class="text-xs text-zinc-500">Unlimited</span>
+                                    @endif
+                                @endif
+                            </td>
+                            <td class="px-4 py-4 whitespace-nowrap">
                                 @if ($client->is_blocked)
                                     <span class="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/15 px-2.5 py-0.5 text-xs font-medium text-rose-400">
                                         {{ $client->blocked_applied ? 'Diblokir (Aktif)' : 'Diblokir (Pending)' }}
@@ -234,7 +300,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="px-5 py-12 text-center text-sm text-zinc-400">
+                            <td colspan="7" class="px-5 py-12 text-center text-sm text-zinc-400">
                                 Belum ada data client DHCP Leases dari router ini. Pastikan Script Winbox terbaru sudah dijalankan di MikroTik.
                             </td>
                         </tr>
@@ -243,4 +309,10 @@
             </table>
         </div>
     </div>
+
+    @if ($canBlockClients)
+        <p class="mt-3 text-xs text-zinc-500">
+            Catatan Limit Bandwidth: aturan dibuat otomatis di <span class="font-mono text-zinc-400">/queue simple</span> MikroTik saat siklus ingest berikutnya (per 1 menit). Jika router memakai <span class="font-mono text-zinc-400">FastTrack</span> di Firewall Filter, trafik yang ter-FastTrack akan melewati Simple Queue kecuali dikecualikan.
+        </p>
+    @endif
 @endsection

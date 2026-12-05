@@ -4,6 +4,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\RouterClientController;
 use App\Http\Controllers\RouterController;
+use App\Http\Controllers\RouterHostController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
@@ -31,8 +32,14 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/routers/{router}/clients/{client}', [RouterClientController::class, 'show'])->name('routers.clients.show');
     Route::post('/routers/{router}/clients/{client}/toggle-block', [RouterClientController::class, 'toggleBlock'])
         ->name('routers.clients.toggle-block');
+    Route::post('/routers/{router}/clients/{client}/limit', [RouterClientController::class, 'updateLimit'])
+        ->name('routers.clients.limit');
     Route::delete('/routers/{router}/clients/{client}', [RouterClientController::class, 'destroy'])
         ->name('routers.clients.destroy');
+
+    Route::post('/routers/{router}/hosts', [RouterHostController::class, 'store'])->name('routers.hosts.store');
+    Route::put('/routers/{router}/hosts/{host}', [RouterHostController::class, 'update'])->name('routers.hosts.update');
+    Route::delete('/routers/{router}/hosts/{host}', [RouterHostController::class, 'destroy'])->name('routers.hosts.destroy');
 
     Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
     Route::put('/settings', [SettingController::class, 'update'])->name('settings.update');

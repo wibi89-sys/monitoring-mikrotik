@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Router;
+use App\Models\RouterHost;
 use App\Models\RouterMetric;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -102,7 +103,7 @@ class RouterController extends Controller
             'tx_mbps' => $metrics->map(fn (RouterMetric $m): float => round($m->tx_bps / 1_000_000, 2))->values()->all(),
         ];
 
-        $router->load(['isps', 'latestMetric']);
+        $router->load(['isps', 'latestMetric', 'hosts' => fn ($q) => $q->orderBy('name')]);
         $router->loadCount('clients');
         $latest = $router->latestMetric;
         $latestStats = [
@@ -129,6 +130,7 @@ class RouterController extends Controller
             'alertLogs' => $alertLogs,
             'winboxScript' => $winboxScript,
             'canManageRouters' => $canManageRouters,
+            'hostCategories' => RouterHost::CATEGORY_LABELS,
         ]);
     }
 

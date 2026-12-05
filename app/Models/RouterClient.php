@@ -26,6 +26,8 @@ class RouterClient extends Model
         'active_connections',
         'is_blocked',
         'blocked_applied',
+        'bandwidth_limit',
+        'limit_applied',
         'last_seen',
     ];
 
@@ -38,6 +40,7 @@ class RouterClient extends Model
             'active_connections' => 'integer',
             'is_blocked' => 'boolean',
             'blocked_applied' => 'boolean',
+            'limit_applied' => 'boolean',
             'last_seen' => 'datetime',
         ];
     }

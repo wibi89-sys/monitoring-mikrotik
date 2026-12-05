@@ -21,6 +21,8 @@ class RouterIsp extends Model
         'ping_target',
         'latency_ms',
         'status',
+        'consecutive_failures',
+        'last_alerted_at',
     ];
 
     /**
@@ -30,6 +32,8 @@ class RouterIsp extends Model
     {
         return [
             'latency_ms' => 'integer',
+            'consecutive_failures' => 'integer',
+            'last_alerted_at' => 'datetime',
         ];
     }
 

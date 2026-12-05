@@ -22,6 +22,8 @@ class SettingController extends Controller
         return view('settings.index', [
             'settings' => [
                 'offline_timeout_minutes' => $settings->get('offline_timeout_minutes', '3'),
+                'isp_down_threshold' => $settings->get('isp_down_threshold', '2'),
+                'alert_cooldown_minutes' => $settings->get('alert_cooldown_minutes', '5'),
                 'notification_channel' => $settings->get('notification_channel', 'none'),
                 'fonnte_api_url' => $settings->get('fonnte_api_url', 'https://api.fonnte.com/send'),
                 'fonnte_token' => $settings->get('fonnte_token', ''),
@@ -40,6 +42,8 @@ class SettingController extends Controller
 
         $validated = $request->validate([
             'offline_timeout_minutes' => ['required', 'integer', 'min:1', 'max:1440'],
+            'isp_down_threshold' => ['nullable', 'integer', 'min:1', 'max:10'],
+            'alert_cooldown_minutes' => ['nullable', 'integer', 'min:0', 'max:1440'],
             'notification_channel' => ['required', 'in:none,fonnte,telegram,both'],
             'fonnte_api_url' => ['nullable', 'url', 'max:255'],
             'fonnte_token' => ['nullable', 'string', 'max:255'],
@@ -49,6 +53,10 @@ class SettingController extends Controller
         ]);
 
         foreach ($validated as $key => $value) {
+            if (in_array($key, ['isp_down_threshold', 'alert_cooldown_minutes'], true) && $value === null) {
+                continue;
+            }
+
             Setting::setValue($key, $value ?? '');
         }
 

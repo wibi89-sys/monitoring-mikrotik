@@ -224,6 +224,191 @@
         </div>
     </div>
 
+    {{-- Perangkat Internal / IP Statis --}}
+    <div id="static-hosts-section" class="rounded-2xl border border-zinc-800 bg-zinc-900/70 overflow-hidden mb-8">
+        <div class="px-5 py-4 border-b border-zinc-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+                <h2 class="text-sm font-semibold text-white">Monitoring Perangkat Internal / IP Statis</h2>
+                <p class="text-xs text-zinc-400 mt-0.5">
+                    Server lokal, AP, CCTV, atau switch yang tidak memakai DHCP Lease — diping lokal oleh MikroTik setiap menit.
+                </p>
+            </div>
+            @if ($canManageRouters)
+                <button type="button" onclick="document.getElementById('add-host-panel').classList.toggle('hidden')"
+                        class="w-full sm:w-auto rounded-xl border border-cyan-500/30 bg-cyan-500/15 px-3.5 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/25 transition cursor-pointer">
+                    + Tambah IP Statis
+                </button>
+            @endif
+        </div>
+
+        @if ($canManageRouters)
+            <div id="add-host-panel" class="{{ $errors->hasAny(['name', 'ip_address', 'category']) ? '' : 'hidden' }} border-b border-zinc-800 bg-zinc-950/60 p-4 sm:p-5">
+                <form method="POST" action="{{ route('routers.hosts.store', $router) }}" class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                    @csrf
+                    <div class="sm:col-span-4">
+                        <label for="host_name" class="block text-xs text-zinc-400 mb-1">Nama Perangkat</label>
+                        <input id="host_name" name="name" type="text" required value="{{ old('name') }}" placeholder="Contoh: Server Internal"
+                               class="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:border-cyan-500 focus:outline-none">
+                    </div>
+                    <div class="sm:col-span-3">
+                        <label for="host_ip" class="block text-xs text-zinc-400 mb-1">IP Address</label>
+                        <input id="host_ip" name="ip_address" type="text" required value="{{ old('ip_address') }}" placeholder="192.168.0.100"
+                               class="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm font-mono text-white placeholder-zinc-500 focus:border-cyan-500 focus:outline-none">
+                    </div>
+                    <div class="sm:col-span-3">
+                        <label for="host_category" class="block text-xs text-zinc-400 mb-1">Kategori</label>
+                        <select id="host_category" name="category"
+                                class="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 text-sm text-white focus:border-cyan-500 focus:outline-none">
+                            @foreach ($hostCategories as $catKey => $catLabel)
+                                <option value="{{ $catKey }}" @selected(old('category', 'server') === $catKey)>{{ $catLabel }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <button type="submit"
+                                class="w-full rounded-xl bg-cyan-500 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-cyan-400 transition cursor-pointer">
+                            Simpan
+                        </button>
+                    </div>
+                </form>
+            </div>
+        @endif
+
+        {{-- Mobile Host Cards (< md) --}}
+        <div class="md:hidden divide-y divide-zinc-800/80">
+            @forelse ($router->hosts as $host)
+                <div class="p-4 space-y-2.5 {{ !$host->is_active ? 'opacity-60' : '' }}">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="font-semibold text-white truncate">{{ $host->name }}</p>
+                            <p class="font-mono text-xs text-cyan-300 mt-0.5">{{ $host->ip_address }}</p>
+                            <p class="text-[11px] text-zinc-500 mt-0.5">{{ $host->categoryLabel() }} • {{ $host->last_checked_at?->diffForHumans() ?? 'Belum diping' }}</p>
+                        </div>
+                        <div class="text-right shrink-0 space-y-1">
+                            @if (!$host->is_active)
+                                <span class="inline-flex items-center rounded-full border border-zinc-700 bg-zinc-800 px-2.5 py-0.5 text-[11px] font-medium text-zinc-400">Nonaktif</span>
+                            @elseif ($host->status === 'up')
+                                <span class="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-400">
+                                    <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span> UP
+                                </span>
+                            @elseif ($host->status === 'down')
+                                <span class="inline-flex items-center gap-1 rounded-full border border-rose-500/30 bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-medium text-rose-400">
+                                    <span class="h-1.5 w-1.5 rounded-full bg-rose-400"></span> DOWN
+                                </span>
+                            @else
+                                <span class="inline-flex items-center rounded-full border border-zinc-700 bg-zinc-800 px-2.5 py-0.5 text-[11px] font-medium text-zinc-300">Menunggu Sync</span>
+                            @endif
+                            <div class="font-mono text-xs text-zinc-300">{{ $host->latency_ms !== null ? $host->latency_ms.' ms' : '—' }}</div>
+                        </div>
+                    </div>
+                    @if ($canManageRouters)
+                        <div class="flex gap-2 pt-1">
+                            <form method="POST" action="{{ route('routers.hosts.update', [$router, $host]) }}" class="flex-1">
+                                @csrf
+                                @method('PUT')
+                                <input type="hidden" name="name" value="{{ $host->name }}">
+                                <input type="hidden" name="ip_address" value="{{ $host->ip_address }}">
+                                <input type="hidden" name="category" value="{{ $host->category }}">
+                                <input type="hidden" name="is_active" value="{{ $host->is_active ? '0' : '1' }}">
+                                <button type="submit" class="w-full rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-1.5 text-xs font-medium text-zinc-200 cursor-pointer">
+                                    {{ $host->is_active ? 'Pause' : 'Aktifkan' }}
+                                </button>
+                            </form>
+                            <form method="POST" action="{{ route('routers.hosts.destroy', [$router, $host]) }}"
+                                  onsubmit="return confirm('Hapus IP statis {{ $host->ip_address }}?');">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="rounded-xl border border-rose-500/30 bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-300 cursor-pointer">
+                                    Hapus
+                                </button>
+                            </form>
+                        </div>
+                    @endif
+                </div>
+            @empty
+                <div class="px-4 py-8 text-center text-xs text-zinc-500">
+                    Belum ada perangkat IP statis. Klik <span class="text-cyan-400">+ Tambah IP Statis</span> untuk memantau server internal (mis. <span class="font-mono">192.168.0.100</span>).
+                </div>
+            @endforelse
+        </div>
+
+        {{-- Desktop Host Table (md+) --}}
+        <div class="hidden md:block overflow-x-auto">
+            <table class="min-w-full divide-y divide-zinc-800 text-sm">
+                <thead class="bg-zinc-950/60 text-xs uppercase tracking-wider text-zinc-400">
+                    <tr>
+                        <th class="px-5 py-3 text-left font-medium">Perangkat</th>
+                        <th class="px-5 py-3 text-left font-medium">IP Address</th>
+                        <th class="px-5 py-3 text-left font-medium">Kategori</th>
+                        <th class="px-5 py-3 text-left font-medium">Status</th>
+                        <th class="px-5 py-3 text-left font-medium">Latency</th>
+                        <th class="px-5 py-3 text-left font-medium">Terakhir Cek</th>
+                        @if ($canManageRouters)
+                            <th class="px-5 py-3 text-right font-medium">Aksi</th>
+                        @endif
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-zinc-800/80">
+                    @forelse ($router->hosts as $host)
+                        <tr class="hover:bg-zinc-800/40 transition {{ !$host->is_active ? 'opacity-60' : '' }}">
+                            <td class="px-5 py-3.5 font-medium text-white">{{ $host->name }}</td>
+                            <td class="px-5 py-3.5 font-mono text-xs text-cyan-300">{{ $host->ip_address }}</td>
+                            <td class="px-5 py-3.5 text-xs text-zinc-400">{{ $host->categoryLabel() }}</td>
+                            <td class="px-5 py-3.5">
+                                @if (!$host->is_active)
+                                    <span class="inline-flex items-center rounded-full border border-zinc-700 bg-zinc-800 px-2.5 py-0.5 text-xs font-medium text-zinc-400">Nonaktif</span>
+                                @elseif ($host->status === 'up')
+                                    <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-400">
+                                        <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span> UP
+                                    </span>
+                                @elseif ($host->status === 'down')
+                                    <span class="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/15 px-2.5 py-0.5 text-xs font-medium text-rose-400">
+                                        <span class="h-1.5 w-1.5 rounded-full bg-rose-400"></span> DOWN
+                                    </span>
+                                @else
+                                    <span class="inline-flex items-center rounded-full border border-zinc-700 bg-zinc-800 px-2.5 py-0.5 text-xs font-medium text-zinc-300">Menunggu Sync</span>
+                                @endif
+                            </td>
+                            <td class="px-5 py-3.5 font-mono text-zinc-300">{{ $host->latency_ms !== null ? $host->latency_ms.' ms' : '—' }}</td>
+                            <td class="px-5 py-3.5 text-xs text-zinc-400">{{ $host->last_checked_at?->diffForHumans() ?? 'Belum diping' }}</td>
+                            @if ($canManageRouters)
+                                <td class="px-5 py-3.5 text-right whitespace-nowrap">
+                                    <div class="inline-flex items-center gap-2">
+                                        <form method="POST" action="{{ route('routers.hosts.update', [$router, $host]) }}">
+                                            @csrf
+                                            @method('PUT')
+                                            <input type="hidden" name="name" value="{{ $host->name }}">
+                                            <input type="hidden" name="ip_address" value="{{ $host->ip_address }}">
+                                            <input type="hidden" name="category" value="{{ $host->category }}">
+                                            <input type="hidden" name="is_active" value="{{ $host->is_active ? '0' : '1' }}">
+                                            <button type="submit" class="rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-700 transition cursor-pointer">
+                                                {{ $host->is_active ? 'Pause' : 'Aktifkan' }}
+                                            </button>
+                                        </form>
+                                        <form method="POST" action="{{ route('routers.hosts.destroy', [$router, $host]) }}"
+                                              onsubmit="return confirm('Hapus IP statis {{ $host->ip_address }}?');">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="rounded-lg border border-rose-500/30 bg-rose-500/15 px-2.5 py-1 text-xs font-medium text-rose-300 hover:bg-rose-500/25 transition cursor-pointer">
+                                                Hapus
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            @endif
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="{{ $canManageRouters ? 7 : 6 }}" class="px-5 py-8 text-center text-sm text-zinc-500">
+                                Belum ada perangkat IP statis. Klik <span class="text-cyan-400">+ Tambah IP Statis</span> untuk memantau server internal (mis. <span class="font-mono">192.168.0.100</span>).
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+
     {{-- Alert Logs --}}
     <div class="rounded-2xl border border-zinc-800 bg-zinc-900/70 overflow-hidden">
         <div class="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-zinc-800">
