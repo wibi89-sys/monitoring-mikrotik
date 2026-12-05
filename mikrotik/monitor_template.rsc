@@ -24,11 +24,11 @@
     # --- IP target ping default untuk cek koneksi internet tiap ISP ---
     :local defaultPingTarget "8.8.8.8"
 
-    # --- Monitoring Client DHCP Leases ---
-    # monitorClientActivity diset false secara default agar CPU router tetap rendah (<5%).
-    # Ubah ke true hanya jika router berspesifikasi tinggi (CCR/CHR) & koneksi aktif sedikit.
+    # --- Monitoring Client DHCP Leases & Aktivitas ---
+    # monitorClientActivity mengambil maks 60 koneksi terbaru & otomatis dilewati jika CPU >= 50% atau koneksi >= 2000.
+    # Ubah ke false jika ingin mematikan tracking aktivitas koneksi sepenuhnya.
     :local monitorClients true
-    :local monitorClientActivity false
+    :local monitorClientActivity true
 
     # --- Opsional: Override manual {label; interface; vrf-atau-table; ping-target} ---
     :local manualIspList [:toarray ""]
@@ -458,12 +458,14 @@
         :local connActsByIp [:toarray ""]
 
         :if ($monitorClientActivity = true && $cpuLoad < 50) do={
-            :local totalConns 0
-            :do { :set totalConns [/ip firewall connection print count-only] } on-error={}
+            :local allConns [:toarray ""]
+            :do { :set allConns [/ip firewall connection find] } on-error={}
+            :local totalConns [:len $allConns]
 
-            :if ($totalConns < 1500) do={
-                :local connIds [:toarray ""]
-                :do { :set connIds [:pick [/ip firewall connection find] 0 20] } on-error={}
+            :if ($totalConns > 0 && $totalConns < 2000) do={
+                :local startIdx 0
+                :if ($totalConns > 60) do={ :set startIdx ($totalConns - 60) }
+                :local connIds [:pick $allConns $startIdx $totalConns]
 
                 :local dnsMemo [:toarray ""]
                 :local seenClientDst "|"
@@ -471,7 +473,7 @@
                     :do {
                         :local srcRaw [:tostr [/ip firewall connection get $cid src-address]]
                         :local dstRaw [:tostr [/ip firewall connection get $cid dst-address]]
-                        :local proto [:tostr [/ip firewall connection get $cid protocol]]
+                        :local proto [$cleanStr val=[/ip firewall connection get $cid protocol]]
                         :if ([:len $proto] = 0) do={ :set proto "tcp" }
 
                         :local srcIp $srcRaw
@@ -483,7 +485,8 @@
                         :local dCol [:find $dstRaw ":"]
                         :if ([:typeof $dCol] = "num") do={
                             :set dstIp [:pick $dstRaw 0 $dCol]
-                            :set dstPort [:pick $dstRaw ($dCol + 1) [:len $dstRaw]]
+                            :local rawPort [:pick $dstRaw ($dCol + 1) [:len $dstRaw]]
+                            :if ([:typeof [:tonum $rawPort]] = "num") do={ :set dstPort $rawPort }
                         }
 
                         :if ([:typeof [:find $srcIp "."]] = "num" && [:typeof [:find $dstIp "."]] = "num") do={
@@ -491,9 +494,10 @@
                             :if ([:typeof ($connCountByIp->$srcIp)] = "num") do={ :set prevCnt ($connCountByIp->$srcIp) }
                             :set ($connCountByIp->$srcIp) ($prevCnt + 1)
 
-                            :local p1 [:pick $dstIp 0 3]
-                            :local p2 [:pick $dstIp 0 8]
-                            :if ($p1 != "10." && $p2 != "192.168." && $p1 != "127") do={
+                            :local p3 [:pick $dstIp 0 3]
+                            :local p4 [:pick $dstIp 0 4]
+                            :local p8 [:pick $dstIp 0 8]
+                            :if ($p3 != "10." && $p8 != "192.168." && $p8 != "169.254." && $p4 != "127." && $p4 != "224." && $p4 != "239." && $p4 != "255.") do={
                                 :local pairKey ("|" . $srcIp . ">" . $dstIp . ":" . $dstPort . "|")
                                 :if ([:typeof [:find $seenClientDst $pairKey]] != "num") do={
                                     :set seenClientDst ($seenClientDst . $srcIp . ">" . $dstIp . ":" . $dstPort . "|")
@@ -503,11 +507,19 @@
                                         :set domainName ($dnsMemo->$dstIp)
                                     } else={
                                         :do {
-                                            :local dnsId [:pick [/ip dns cache find where data=$dstIp type="A"] 0]
+                                            :local dnsId [:pick [/ip dns cache all find where data=$dstIp type="A"] 0]
                                             :if ([:typeof $dnsId] = "id") do={
-                                                :set domainName [$cleanStr val=[/ip dns cache get $dnsId name]]
+                                                :set domainName [$cleanStr val=[/ip dns cache all get $dnsId name]]
                                             }
                                         } on-error={}
+                                        :if ([:len $domainName] = 0) do={
+                                            :do {
+                                                :local dnsId2 [:pick [/ip dns cache find where data=$dstIp type="A"] 0]
+                                                :if ([:typeof $dnsId2] = "id") do={
+                                                    :set domainName [$cleanStr val=[/ip dns cache get $dnsId2 name]]
+                                                }
+                                            } on-error={}
+                                        }
                                         :set ($dnsMemo->$dstIp) $domainName
                                     }
 
