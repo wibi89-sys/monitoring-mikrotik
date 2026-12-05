@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Router;
 use App\Models\RouterClient;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -12,6 +13,10 @@ class RouterClientController extends Controller
 {
     public function index(Request $request, Router $router): View
     {
+        /** @var User $user */
+        $user = $request->user();
+        abort_unless($user->hasPermission('view_clients') && $user->canAccessRouter($router), 403);
+
         $search = trim((string) $request->query('q', ''));
         $filter = (string) $request->query('filter', 'all');
 
@@ -61,8 +66,11 @@ class RouterClientController extends Controller
         ]);
     }
 
-    public function show(Router $router, RouterClient $client): View
+    public function show(Request $request, Router $router, RouterClient $client): View
     {
+        /** @var User $user */
+        $user = $request->user();
+        abort_unless($user->hasPermission('view_clients') && $user->canAccessRouter($router), 403);
         abort_unless($client->router_id === $router->id, 404);
 
         $activities = $client->activities()
@@ -77,8 +85,11 @@ class RouterClientController extends Controller
         ]);
     }
 
-    public function toggleBlock(Router $router, RouterClient $client): RedirectResponse
+    public function toggleBlock(Request $request, Router $router, RouterClient $client): RedirectResponse
     {
+        /** @var User $user */
+        $user = $request->user();
+        abort_unless($user->hasPermission('block_clients') && $user->canAccessRouter($router), 403);
         abort_unless($client->router_id === $router->id, 404);
 
         $newState = ! $client->is_blocked;
@@ -96,8 +107,11 @@ class RouterClientController extends Controller
         return back()->with('success', $message);
     }
 
-    public function destroy(Router $router, RouterClient $client): RedirectResponse
+    public function destroy(Request $request, Router $router, RouterClient $client): RedirectResponse
     {
+        /** @var User $user */
+        $user = $request->user();
+        abort_unless($user->hasPermission('block_clients') && $user->canAccessRouter($router), 403);
         abort_unless($client->router_id === $router->id, 404);
 
         $label = $client->hostname ?: $client->ip_address;

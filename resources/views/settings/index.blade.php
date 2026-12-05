@@ -60,11 +60,12 @@
                                class="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white focus:border-cyan-500 focus:outline-none">
                     </div>
                     <div>
-                        <label for="fonnte_target" class="block text-xs font-medium text-zinc-300 mb-1">Nomor WA / Group ID Tujuan</label>
+                        <label for="fonnte_target" class="block text-xs font-medium text-zinc-300 mb-1">Nomor WA / Group ID Global (Opsional)</label>
                         <input id="fonnte_target" name="fonnte_target" type="text"
                                value="{{ old('fonnte_target', $settings['fonnte_target']) }}"
                                placeholder="6281234567890"
                                class="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-sm text-white focus:border-cyan-500 focus:outline-none">
+                        <p class="mt-1 text-[11px] text-zinc-500">Kosongkan jika hanya ingin mengirim notifikasi ke nomor WhatsApp masing-masing user sesuai perangkat yang diakses.</p>
                     </div>
                 </div>
 

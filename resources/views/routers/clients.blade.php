@@ -3,71 +3,144 @@
 @section('title', 'Client LAN — '.$router->router_name)
 
 @section('content')
-    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-6">
+    @php
+        $canBlockClients = auth()->user()->hasPermission('block_clients');
+    @endphp
+
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4 mb-5 sm:mb-6">
         <div>
             <div class="flex items-center gap-2 text-xs text-zinc-400">
                 <a href="{{ route('dashboard') }}" class="hover:text-white">Dashboard</a>
                 <span class="text-zinc-700">/</span>
                 <a href="{{ route('routers.show', $router) }}" class="hover:text-white">{{ $router->router_name }}</a>
                 <span class="text-zinc-700">/</span>
-                <span class="text-zinc-200">Client LAN (DHCP Leases)</span>
+                <span class="text-zinc-200">Client LAN</span>
             </div>
-            <h1 class="text-2xl font-bold tracking-tight text-white mt-2">Client LAN — {{ $router->router_name }}</h1>
-            <p class="text-sm text-zinc-400 mt-0.5">
-                Daftar perangkat DHCP Leases, aktivitas koneksi/domain yang dibuka, dan kontrol blokir akses internet.
+            <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white mt-2">Client LAN — {{ $router->router_name }}</h1>
+            <p class="text-xs sm:text-sm text-zinc-400 mt-0.5">
+                Daftar perangkat DHCP Leases, aktivitas koneksi/domain, dan kontrol blokir akses internet.
             </p>
         </div>
 
         <a href="{{ route('routers.show', $router) }}"
-           class="inline-flex items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition">
+           class="w-full sm:w-auto inline-flex items-center justify-center rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-2 text-xs font-medium text-zinc-200 hover:bg-zinc-800 transition">
             ← Kembali ke Detail Router
         </a>
     </div>
 
     {{-- Summary Cards --}}
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-        <div class="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5">
-            <span class="text-xs font-medium uppercase tracking-wider text-zinc-400">Total Client Terdata</span>
-            <p class="mt-2 text-3xl font-bold text-white tabular-nums">{{ $summary['total'] }}</p>
+    <div class="grid grid-cols-3 gap-2.5 sm:gap-4 mb-5 sm:mb-6">
+        <div class="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-3.5 sm:p-5">
+            <span class="text-[10px] sm:text-xs font-medium uppercase tracking-wider text-zinc-400 block">Total</span>
+            <p class="mt-1 sm:mt-2 text-2xl sm:text-3xl font-bold text-white tabular-nums">{{ $summary['total'] }}</p>
         </div>
-        <div class="rounded-2xl border border-emerald-500/20 bg-zinc-900/70 p-5">
-            <span class="text-xs font-medium uppercase tracking-wider text-emerald-400">Aktif (Bound)</span>
-            <p class="mt-2 text-3xl font-bold text-emerald-400 tabular-nums">{{ $summary['bound'] }}</p>
+        <div class="rounded-2xl border border-emerald-500/20 bg-zinc-900/70 p-3.5 sm:p-5">
+            <span class="text-[10px] sm:text-xs font-medium uppercase tracking-wider text-emerald-400 block">Bound</span>
+            <p class="mt-1 sm:mt-2 text-2xl sm:text-3xl font-bold text-emerald-400 tabular-nums">{{ $summary['bound'] }}</p>
         </div>
-        <div class="rounded-2xl border border-rose-500/20 bg-zinc-900/70 p-5">
-            <span class="text-xs font-medium uppercase tracking-wider text-rose-400">Diblokir</span>
-            <p class="mt-2 text-3xl font-bold text-rose-400 tabular-nums">{{ $summary['blocked'] }}</p>
+        <div class="rounded-2xl border border-rose-500/20 bg-zinc-900/70 p-3.5 sm:p-5">
+            <span class="text-[10px] sm:text-xs font-medium uppercase tracking-wider text-rose-400 block">Diblokir</span>
+            <p class="mt-1 sm:mt-2 text-2xl sm:text-3xl font-bold text-rose-400 tabular-nums">{{ $summary['blocked'] }}</p>
         </div>
     </div>
 
     {{-- Filter & Search --}}
-    <form method="GET" action="{{ route('routers.clients.index', $router) }}" class="flex flex-col sm:flex-row gap-3 mb-5">
+    <form method="GET" action="{{ route('routers.clients.index', $router) }}" class="flex flex-col sm:flex-row gap-2.5 sm:gap-3 mb-4 sm:mb-5">
         <input type="text" name="q" value="{{ $search }}"
-               placeholder="Cari hostname, IP, MAC address, atau catatan..."
+               placeholder="Cari hostname, IP, MAC, atau catatan..."
                class="flex-1 rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-cyan-500 focus:outline-none">
 
-        <select name="filter"
-                class="rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-sm text-white focus:border-cyan-500 focus:outline-none">
-            <option value="all" @selected($filter === 'all')>Semua Status</option>
-            <option value="bound" @selected($filter === 'bound')>Aktif (Bound)</option>
-            <option value="blocked" @selected($filter === 'blocked')>Diblokir</option>
-            <option value="offline" @selected($filter === 'offline')>Waiting / Offline</option>
-        </select>
+        <div class="flex gap-2">
+            <select name="filter"
+                    class="flex-1 sm:flex-none rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2.5 text-sm text-white focus:border-cyan-500 focus:outline-none">
+                <option value="all" @selected($filter === 'all')>Semua Status</option>
+                <option value="bound" @selected($filter === 'bound')>Aktif (Bound)</option>
+                <option value="blocked" @selected($filter === 'blocked')>Diblokir</option>
+                <option value="offline" @selected($filter === 'offline')>Waiting / Offline</option>
+            </select>
 
-        <button type="submit"
-                class="rounded-xl bg-cyan-500 px-5 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-cyan-400 transition cursor-pointer">
-            Filter
-        </button>
+            <button type="submit"
+                    class="rounded-xl bg-cyan-500 px-5 py-2.5 text-sm font-semibold text-zinc-950 hover:bg-cyan-400 transition cursor-pointer">
+                Filter
+            </button>
+        </div>
     </form>
 
-    {{-- Info note --}}
-    <div class="mb-5 rounded-xl border border-zinc-800 bg-zinc-900/50 px-4 py-3 text-xs text-zinc-400">
-        <strong class="text-zinc-200">Catatan Teknis:</strong> Domain yang dibuka dicocokkan dari <em>DNS Cache + Connection Tracking</em> MikroTik (pastikan perangkat LAN menggunakan DNS MikroTik). Perintah <strong>Blokir / Buka Blokir</strong> diterapkan otomatis oleh MikroTik setiap interval scheduler (1 menit).
+    <div class="mb-4 sm:mb-5 rounded-xl border border-zinc-800 bg-zinc-900/50 px-4 py-3 text-xs text-zinc-400 leading-relaxed">
+        <strong class="text-zinc-200">Catatan:</strong> Perintah <strong>Hentikan Akses / Buka Blokir</strong> diterapkan otomatis oleh MikroTik setiap interval scheduler (≤ 1 menit).
     </div>
 
-    {{-- Client Table --}}
     <div class="rounded-2xl border border-zinc-800 bg-zinc-900/70 overflow-hidden">
-        <div class="overflow-x-auto">
+        {{-- Mobile Cards (< md) --}}
+        <div class="md:hidden divide-y divide-zinc-800/80">
+            @forelse ($clients as $client)
+                <div class="p-4 space-y-3">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <a href="{{ route('routers.clients.show', [$router, $client]) }}"
+                               class="font-semibold text-base text-white hover:text-cyan-400 block truncate">
+                                {{ $client->hostname ?: 'Unknown Device' }}
+                            </a>
+                            <p class="font-mono text-xs text-cyan-300 mt-0.5">{{ $client->ip_address }}</p>
+                            <p class="font-mono text-[11px] text-zinc-500">{{ $client->mac_address }}</p>
+                        </div>
+                        <div class="text-right shrink-0 space-y-1">
+                            @if ($client->is_blocked)
+                                <span class="inline-flex items-center rounded-full border border-rose-500/30 bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-medium text-rose-400">
+                                    {{ $client->blocked_applied ? 'Diblokir' : 'Pending Blokir' }}
+                                </span>
+                            @else
+                                <span class="inline-flex items-center rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
+                                    Diizinkan
+                                </span>
+                            @endif
+                            <div class="text-[11px] text-zinc-400">{{ ucfirst($client->lease_status) }}</div>
+                        </div>
+                    </div>
+
+                    @if ($client->activities->isNotEmpty())
+                        <div class="flex flex-wrap gap-1">
+                            @foreach ($client->activities as $act)
+                                <span class="inline-flex items-center rounded-md border border-zinc-700/80 bg-zinc-950 px-2 py-0.5 text-[11px] font-mono text-zinc-300">
+                                    {{ $act->domain ?: $act->dst_address }}@if($act->dst_port):{{ $act->dst_port }}@endif
+                                </span>
+                            @endforeach
+                        </div>
+                    @endif
+
+                    <div class="flex gap-2 pt-1">
+                        <a href="{{ route('routers.clients.show', [$router, $client]) }}"
+                           class="flex-1 rounded-xl border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs font-medium text-zinc-200 text-center">
+                            Detail Aktivitas
+                        </a>
+                        @if ($canBlockClients)
+                            <form method="POST" action="{{ route('routers.clients.toggle-block', [$router, $client]) }}" class="flex-1"
+                                  onsubmit="return confirm('{{ $client->is_blocked ? 'Buka blokir akses internet untuk '.$client->ip_address.'?' : 'Blokir akses internet untuk '.$client->ip_address.'?' }}');">
+                                @csrf
+                                @if ($client->is_blocked)
+                                    <button type="submit"
+                                            class="w-full rounded-xl border border-emerald-500/30 bg-emerald-500/15 px-3 py-2 text-xs font-medium text-emerald-300 cursor-pointer">
+                                        Buka Blokir
+                                    </button>
+                                @else
+                                    <button type="submit"
+                                            class="w-full rounded-xl border border-rose-500/30 bg-rose-500/15 px-3 py-2 text-xs font-medium text-rose-300 cursor-pointer">
+                                        Hentikan Akses
+                                    </button>
+                                @endif
+                            </form>
+                        @endif
+                    </div>
+                </div>
+            @empty
+                <div class="px-4 py-10 text-center text-sm text-zinc-400">
+                    Belum ada data client DHCP Leases dari router ini.
+                </div>
+            @endforelse
+        </div>
+
+        {{-- Desktop Table (md+) --}}
+        <div class="hidden md:block overflow-x-auto">
             <table class="min-w-full divide-y divide-zinc-800 text-sm">
                 <thead class="bg-zinc-950/60 text-xs uppercase tracking-wider text-zinc-400">
                     <tr>
@@ -139,21 +212,23 @@
                                        class="rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700 transition">
                                         Detail
                                     </a>
-                                    <form method="POST" action="{{ route('routers.clients.toggle-block', [$router, $client]) }}"
-                                          onsubmit="return confirm('{{ $client->is_blocked ? 'Buka blokir akses internet untuk '.$client->ip_address.'?' : 'Blokir akses internet untuk '.$client->ip_address.'?' }}');">
-                                        @csrf
-                                        @if ($client->is_blocked)
-                                            <button type="submit"
-                                                    class="rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer">
-                                                Buka Blokir
-                                            </button>
-                                        @else
-                                            <button type="submit"
-                                                    class="rounded-lg border border-rose-500/30 bg-rose-500/15 px-2.5 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/25 transition cursor-pointer">
-                                                Hentikan Akses
-                                            </button>
-                                        @endif
-                                    </form>
+                                    @if ($canBlockClients)
+                                        <form method="POST" action="{{ route('routers.clients.toggle-block', [$router, $client]) }}"
+                                              onsubmit="return confirm('{{ $client->is_blocked ? 'Buka blokir akses internet untuk '.$client->ip_address.'?' : 'Blokir akses internet untuk '.$client->ip_address.'?' }}');">
+                                            @csrf
+                                            @if ($client->is_blocked)
+                                                <button type="submit"
+                                                        class="rounded-lg border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/25 transition cursor-pointer">
+                                                    Buka Blokir
+                                                </button>
+                                            @else
+                                                <button type="submit"
+                                                        class="rounded-lg border border-rose-500/30 bg-rose-500/15 px-2.5 py-1.5 text-xs font-medium text-rose-300 hover:bg-rose-500/25 transition cursor-pointer">
+                                                    Hentikan Akses
+                                                </button>
+                                            @endif
+                                        </form>
+                                    @endif
                                 </div>
                             </td>
                         </tr>

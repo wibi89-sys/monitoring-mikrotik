@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Setting;
+use App\Models\User;
 use App\Services\NotificationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -10,8 +11,12 @@ use Illuminate\View\View;
 
 class SettingController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
+        /** @var User $user */
+        $user = $request->user();
+        abort_unless($user->hasPermission('manage_settings'), 403);
+
         $settings = Setting::query()->pluck('value', 'key');
 
         return view('settings.index', [
@@ -29,6 +34,10 @@ class SettingController extends Controller
 
     public function update(Request $request): RedirectResponse
     {
+        /** @var User $user */
+        $user = $request->user();
+        abort_unless($user->hasPermission('manage_settings'), 403);
+
         $validated = $request->validate([
             'offline_timeout_minutes' => ['required', 'integer', 'min:1', 'max:1440'],
             'notification_channel' => ['required', 'in:none,fonnte,telegram,both'],
@@ -48,8 +57,12 @@ class SettingController extends Controller
             ->with('success', 'Pengaturan berhasil disimpan.');
     }
 
-    public function testNotification(NotificationService $notificationService): RedirectResponse
+    public function testNotification(Request $request, NotificationService $notificationService): RedirectResponse
     {
+        /** @var User $user */
+        $user = $request->user();
+        abort_unless($user->hasPermission('manage_settings'), 403);
+
         $channel = Setting::getValue('notification_channel', 'none');
 
         if ($channel === 'none') {
@@ -59,12 +72,12 @@ class SettingController extends Controller
         }
 
         $message = '[TEST] Notifikasi Monitoring Mikrotik terhubung dengan baik pada '.now()->format('Y-m-d H:i:s').'.';
-        $sent = $notificationService->sendMessage($message);
+        $sent = $notificationService->sendMessage($message, null, $user->whatsapp_number);
 
         if (! $sent) {
             return redirect()
                 ->route('settings.index')
-                ->with('error', 'Gagal mengirim notifikasi uji coba. Periksa token, URL webhook, atau chat ID/nomor tujuan.');
+                ->with('error', 'Gagal mengirim notifikasi uji coba. Periksa token, URL webhook, atau nomor WA/chat ID tujuan.');
         }
 
         return redirect()

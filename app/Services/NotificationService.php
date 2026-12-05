@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AlertLog;
 use App\Models\Router;
 use App\Models\Setting;
+use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -33,7 +34,9 @@ class NotificationService
      */
     public function sendAlert(AlertLog $alertLog): bool
     {
-        $sent = $this->sendMessage($alertLog->message);
+        $alertLog->loadMissing('router');
+
+        $sent = $this->sendMessage($alertLog->message, $alertLog->router);
 
         if ($sent && ! $alertLog->is_sent) {
             $alertLog->update(['is_sent' => true]);
@@ -45,7 +48,7 @@ class NotificationService
     /**
      * Dispatch a notification message via configured WhatsApp (Fonnte) and/or Telegram channels.
      */
-    public function sendMessage(string $message): bool
+    public function sendMessage(string $message, ?Router $router = null, ?string $extraWhatsappTarget = null): bool
     {
         $settings = Setting::query()
             ->whereIn('key', [
@@ -69,7 +72,7 @@ class NotificationService
 
         $anySent = false;
 
-        if ($sendFonnte && $this->sendViaFonnte($settings->all(), $message)) {
+        if ($sendFonnte && $this->sendViaFonnteTargets($settings->all(), $message, $router, $extraWhatsappTarget)) {
             $anySent = true;
         }
 
@@ -81,18 +84,72 @@ class NotificationService
     }
 
     /**
+     * Send message to global Fonnte target and all authorized users' WhatsApp numbers for the router.
+     *
      * @param  array<string, string|null>  $settings
      */
-    private function sendViaFonnte(array $settings, string $message): bool
-    {
+    private function sendViaFonnteTargets(
+        array $settings,
+        string $message,
+        ?Router $router,
+        ?string $extraWhatsappTarget,
+    ): bool {
         $token = trim((string) ($settings['fonnte_token'] ?? ''));
-        $target = trim((string) ($settings['fonnte_target'] ?? ''));
         $url = trim((string) ($settings['fonnte_api_url'] ?? '')) ?: 'https://api.fonnte.com/send';
 
-        if ($token === '' || $target === '') {
+        if ($token === '') {
             return false;
         }
 
+        $targets = [];
+        $globalTarget = trim((string) ($settings['fonnte_target'] ?? ''));
+        if ($globalTarget !== '') {
+            $targets[] = $globalTarget;
+        }
+
+        if ($extraWhatsappTarget !== null && trim($extraWhatsappTarget) !== '') {
+            $targets[] = trim($extraWhatsappTarget);
+        }
+
+        if ($router !== null) {
+            $userNumbers = User::query()
+                ->where('notify_whatsapp', true)
+                ->whereNotNull('whatsapp_number')
+                ->where('whatsapp_number', '!=', '')
+                ->where(function ($query) use ($router): void {
+                    $query->where('role', User::ROLE_ADMIN)
+                        ->orWhereHas('routers', function ($routerQuery) use ($router): void {
+                            $routerQuery->where('routers.id', $router->id);
+                        });
+                })
+                ->pluck('whatsapp_number')
+                ->all();
+
+            foreach ($userNumbers as $number) {
+                $trimmed = trim((string) $number);
+                if ($trimmed !== '') {
+                    $targets[] = $trimmed;
+                }
+            }
+        }
+
+        $uniqueTargets = array_values(array_unique($targets));
+        if ($uniqueTargets === []) {
+            return false;
+        }
+
+        $anySuccess = false;
+        foreach ($uniqueTargets as $target) {
+            if ($this->postFonnte($url, $token, $target, $message)) {
+                $anySuccess = true;
+            }
+        }
+
+        return $anySuccess;
+    }
+
+    private function postFonnte(string $url, string $token, string $target, string $message): bool
+    {
         try {
             $response = Http::timeout(10)
                 ->withHeaders([
@@ -105,6 +162,7 @@ class NotificationService
 
             if (! $response->successful()) {
                 Log::warning('Fonnte notification failed', [
+                    'target' => $target,
                     'status' => $response->status(),
                     'body' => $response->body(),
                 ]);

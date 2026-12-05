@@ -5,27 +5,37 @@ namespace App\Http\Controllers;
 use App\Models\Router;
 use App\Models\RouterIsp;
 use App\Models\RouterMetric;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 class DashboardController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View
     {
-        return view('dashboard.index', $this->buildDashboardData());
+        /** @var User $user */
+        $user = $request->user();
+        abort_unless($user->hasPermission('view_dashboard'), 403);
+
+        return view('dashboard.index', $this->buildDashboardData($user));
     }
 
-    public function status(): JsonResponse
+    public function status(Request $request): JsonResponse
     {
-        return response()->json($this->buildDashboardData());
+        /** @var User $user */
+        $user = $request->user();
+        abort_unless($user->hasPermission('view_dashboard'), 403);
+
+        return response()->json($this->buildDashboardData($user));
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function buildDashboardData(): array
+    private function buildDashboardData(User $user): array
     {
-        $routers = Router::query()
+        $routers = $user->accessibleRouters()
             ->with(['latestMetric', 'isps'])
             ->orderByRaw("CASE WHEN status = 'offline' THEN 0 ELSE 1 END")
             ->orderBy('router_name')
@@ -63,13 +73,16 @@ class DashboardController extends Controller
 
         $onlineCount = $routers->where('status', 'online')->count();
         $totalCount = $routers->count();
+        $routerIds = $routers->pluck('id');
 
         return [
             'summary' => [
                 'total_routers' => $totalCount,
                 'online_routers' => $onlineCount,
                 'offline_routers' => $totalCount - $onlineCount,
-                'isp_down_count' => RouterIsp::query()->where('status', 'down')->count(),
+                'isp_down_count' => $routerIds->isNotEmpty()
+                    ? RouterIsp::query()->where('status', 'down')->whereIn('router_id', $routerIds)->count()
+                    : 0,
             ],
             'routers' => $routerRows,
             'updated_at' => now()->format('H:i:s'),

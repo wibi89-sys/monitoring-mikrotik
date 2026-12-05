@@ -20,6 +20,7 @@ class ClientMonitoringTest extends TestCase
             'name' => 'Admin NOC',
             'email' => 'admin@mikrotik.local',
             'password' => Hash::make('admin123'),
+            'role' => User::ROLE_ADMIN,
         ]);
     }
 
