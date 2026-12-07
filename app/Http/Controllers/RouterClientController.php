@@ -5,25 +5,90 @@ namespace App\Http\Controllers;
 use App\Models\Router;
 use App\Models\RouterClient;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\View\View;
 
 class RouterClientController extends Controller
 {
+    public function globalIndex(Request $request): View
+    {
+        /** @var User $user */
+        $user = $request->user();
+        abort_unless($user->hasPermission('view_clients'), 403);
+
+        $accessibleRouters = $user->accessibleRouters()
+            ->withCount('clients')
+            ->orderBy('router_name')
+            ->get();
+
+        $selectedRouterId = $request->filled('router_id') ? (int) $request->query('router_id') : null;
+        $selectedRouter = $selectedRouterId !== null
+            ? $accessibleRouters->firstWhere('id', $selectedRouterId)
+            : null;
+
+        if ($selectedRouterId !== null && $selectedRouter === null) {
+            abort(403);
+        }
+
+        $routerIds = $selectedRouter !== null
+            ? [$selectedRouter->id]
+            : $accessibleRouters->pluck('id')->all();
+
+        $baseQuery = RouterClient::query()->whereIn('router_id', $routerIds);
+
+        return $this->renderClientList(
+            request: $request,
+            baseQuery: $baseQuery,
+            router: $selectedRouter,
+            accessibleRouters: $accessibleRouters,
+            isGlobal: true,
+        );
+    }
+
     public function index(Request $request, Router $router): View
     {
         /** @var User $user */
         $user = $request->user();
         abort_unless($user->hasPermission('view_clients') && $user->canAccessRouter($router), 403);
 
+        $accessibleRouters = $user->accessibleRouters()
+            ->withCount('clients')
+            ->orderBy('router_name')
+            ->get();
+
+        return $this->renderClientList(
+            request: $request,
+            baseQuery: $router->clients()->getQuery(),
+            router: $router,
+            accessibleRouters: $accessibleRouters,
+            isGlobal: false,
+        );
+    }
+
+    /**
+     * @param  Builder<RouterClient>  $baseQuery
+     * @param  Collection<int, Router>  $accessibleRouters
+     */
+    private function renderClientList(
+        Request $request,
+        Builder $baseQuery,
+        ?Router $router,
+        Collection $accessibleRouters,
+        bool $isGlobal,
+    ): View {
         $search = trim((string) $request->query('q', ''));
         $filter = (string) $request->query('filter', 'all');
 
-        $query = $router->clients()
-            ->with(['activities' => function ($q): void {
-                $q->orderByDesc('last_seen_at')->limit(4);
-            }]);
+        $query = (clone $baseQuery)
+            ->with([
+                'router:id,router_name,location',
+                'activities' => function ($q): void {
+                    $q->orderByDesc('last_seen_at')->limit(4);
+                },
+            ]);
 
         if ($search !== '') {
             $query->where(function ($q) use ($search): void {
@@ -38,6 +103,8 @@ class RouterClientController extends Controller
             $query->where('lease_status', 'bound');
         } elseif ($filter === 'blocked') {
             $query->where('is_blocked', true);
+        } elseif ($filter === 'limited') {
+            $query->whereNotNull('bandwidth_limit')->where('bandwidth_limit', '!=', '');
         } elseif ($filter === 'offline') {
             $query->where('lease_status', '!=', 'bound');
         }
@@ -52,13 +119,15 @@ class RouterClientController extends Controller
             ->values();
 
         $summary = [
-            'total' => $router->clients()->count(),
-            'bound' => $router->clients()->where('lease_status', 'bound')->count(),
-            'blocked' => $router->clients()->where('is_blocked', true)->count(),
+            'total' => (clone $baseQuery)->count(),
+            'bound' => (clone $baseQuery)->where('lease_status', 'bound')->count(),
+            'blocked' => (clone $baseQuery)->where('is_blocked', true)->count(),
         ];
 
         return view('routers.clients', [
             'router' => $router,
+            'isGlobal' => $isGlobal,
+            'accessibleRouters' => $accessibleRouters,
             'clients' => $clients,
             'summary' => $summary,
             'search' => $search,

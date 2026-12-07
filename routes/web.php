@@ -28,6 +28,7 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/routers/{router}/regenerate-token', [RouterController::class, 'regenerateToken'])
         ->name('routers.regenerate-token');
 
+    Route::get('/clients', [RouterClientController::class, 'globalIndex'])->name('clients.index');
     Route::get('/routers/{router}/clients', [RouterClientController::class, 'index'])->name('routers.clients.index');
     Route::get('/routers/{router}/clients/{client}', [RouterClientController::class, 'show'])->name('routers.clients.show');
     Route::post('/routers/{router}/clients/{client}/toggle-block', [RouterClientController::class, 'toggleBlock'])

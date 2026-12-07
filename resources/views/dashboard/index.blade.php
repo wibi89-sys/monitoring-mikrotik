@@ -3,6 +3,9 @@
 @section('title', 'Dashboard')
 
 @section('content')
+    @php
+        $canViewClients = auth()->user()->hasPermission('view_clients');
+    @endphp
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4 mb-5 sm:mb-6">
         <div>
             <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">NOC Monitoring Dashboard</h1>
@@ -15,7 +18,7 @@
                     <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75"></span>
                     <span class="relative inline-flex rounded-full h-2 w-2 bg-cyan-500"></span>
                 </span>
-                <span>15d</span>
+                <span>Auto 15s</span>
                 <span class="text-zinc-500">•</span>
                 <span id="last-updated" class="text-zinc-400 font-mono">{{ $updated_at }}</span>
             </div>
@@ -167,9 +170,20 @@
                         @endforelse
                     </div>
 
-                    <div class="flex items-center justify-between pt-1 text-[11px] text-zinc-500">
-                        <span>{{ $router['last_seen_human'] }}{{ $router['public_ip'] ? ' • '.$router['public_ip'] : '' }}</span>
-                        <a href="{{ $router['detail_url'] }}" class="text-cyan-400 font-medium">Lihat Detail →</a>
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-zinc-500 border-t border-zinc-800/70 mt-1">
+                        <span class="truncate">{{ $router['last_seen_human'] }}{{ $router['public_ip'] ? ' • '.$router['public_ip'] : '' }}</span>
+                        <div class="flex items-center gap-2 shrink-0 pt-1">
+                            @if ($canViewClients)
+                                <a href="{{ $router['clients_url'] }}"
+                                   class="rounded-lg border border-indigo-500/30 bg-indigo-500/15 px-2.5 py-1 text-xs font-medium text-indigo-300">
+                                    Client ({{ $router['clients_count'] }})
+                                </a>
+                            @endif
+                            <a href="{{ $router['detail_url'] }}"
+                               class="rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200">
+                                Detail →
+                            </a>
+                        </div>
                     </div>
                 </div>
             @empty
@@ -190,7 +204,8 @@
                         <th class="px-4 py-3.5 text-left font-medium">RAM</th>
                         <th class="px-4 py-3.5 text-left font-medium">Uptime &amp; Traffic</th>
                         <th class="px-4 py-3.5 text-left font-medium">Multi-ISP</th>
-                        <th class="px-5 py-3.5 text-right font-medium">Last Seen</th>
+                        <th class="px-4 py-3.5 text-right font-medium">Last Seen</th>
+                        <th class="px-5 py-3.5 text-right font-medium">Aksi</th>
                     </tr>
                 </thead>
                 <tbody id="router-table-body" class="divide-y divide-zinc-800/80">
@@ -280,16 +295,30 @@
                                     @endforelse
                                 </div>
                             </td>
-                            <td class="px-5 py-4 text-right whitespace-nowrap">
+                            <td class="px-4 py-4 text-right whitespace-nowrap">
                                 <div class="text-xs text-zinc-300">{{ $router['last_seen_human'] }}</div>
                                 @if ($router['public_ip'])
                                     <div class="text-[11px] text-zinc-500 font-mono mt-0.5">{{ $router['public_ip'] }}</div>
                                 @endif
                             </td>
+                            <td class="px-5 py-4 text-right whitespace-nowrap">
+                                <div class="inline-flex items-center gap-1.5">
+                                    @if ($canViewClients)
+                                        <a href="{{ $router['clients_url'] }}"
+                                           class="rounded-lg border border-indigo-500/30 bg-indigo-500/15 px-2.5 py-1.5 text-xs font-medium text-indigo-300 hover:bg-indigo-500/25 transition">
+                                            Client LAN ({{ $router['clients_count'] }})
+                                        </a>
+                                    @endif
+                                    <a href="{{ $router['detail_url'] }}"
+                                       class="rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700 transition">
+                                        Detail
+                                    </a>
+                                </div>
+                            </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="7" class="px-5 py-12 text-center text-sm text-zinc-400">
+                            <td colspan="8" class="px-5 py-12 text-center text-sm text-zinc-400">
                                 Belum ada router yang dapat diakses untuk akun ini.
                             </td>
                         </tr>
@@ -311,6 +340,7 @@
         const statIspDown = document.getElementById('stat-isp-down');
         const lastUpdated = document.getElementById('last-updated');
         const refreshBtn = document.getElementById('btn-manual-refresh');
+        const canViewClients = @json(auth()->user()->hasPermission('view_clients'));
 
         function escapeHtml(value) {
             if (value === null || value === undefined) return '';
@@ -405,7 +435,7 @@
             if (!Array.isArray(routers) || routers.length === 0) {
                 tableBody.innerHTML = `
                     <tr>
-                        <td colspan="7" class="px-5 py-12 text-center text-sm text-zinc-400">
+                        <td colspan="8" class="px-5 py-12 text-center text-sm text-zinc-400">
                             Belum ada router yang dapat diakses untuk akun ini.
                         </td>
                     </tr>
@@ -439,9 +469,23 @@
                         </div>
                     </td>
                     <td class="px-4 py-4"><div class="flex flex-wrap gap-1.5">${renderIsps(router.isps)}</div></td>
-                    <td class="px-5 py-4 text-right whitespace-nowrap">
+                    <td class="px-4 py-4 text-right whitespace-nowrap">
                         <div class="text-xs text-zinc-300">${escapeHtml(router.last_seen_human)}</div>
                         ${router.public_ip ? `<div class="text-[11px] text-zinc-500 font-mono mt-0.5">${escapeHtml(router.public_ip)}</div>` : ''}
+                    </td>
+                    <td class="px-5 py-4 text-right whitespace-nowrap">
+                        <div class="inline-flex items-center gap-1.5">
+                            ${canViewClients ? `
+                                <a href="${escapeHtml(router.clients_url)}"
+                                   class="rounded-lg border border-indigo-500/30 bg-indigo-500/15 px-2.5 py-1.5 text-xs font-medium text-indigo-300 hover:bg-indigo-500/25 transition">
+                                    Client LAN (${escapeHtml(router.clients_count ?? 0)})
+                                </a>
+                            ` : ''}
+                            <a href="${escapeHtml(router.detail_url)}"
+                               class="rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-700 transition">
+                                Detail
+                            </a>
+                        </div>
                     </td>
                 </tr>
             `).join('');
@@ -488,9 +532,20 @@
                             <span>↓ ${escapeHtml(router.rx_formatted)} • ↑ ${escapeHtml(router.tx_formatted)}</span>
                         </div>
                         <div class="flex flex-wrap gap-1.5">${renderIsps(router.isps)}</div>
-                        <div class="flex items-center justify-between pt-1 text-[11px] text-zinc-500">
-                            <span>${escapeHtml(router.last_seen_human)}${router.public_ip ? ' • ' + escapeHtml(router.public_ip) : ''}</span>
-                            <a href="${escapeHtml(router.detail_url)}" class="text-cyan-400 font-medium">Lihat Detail →</a>
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-zinc-500 border-t border-zinc-800/70 mt-1">
+                            <span class="truncate">${escapeHtml(router.last_seen_human)}${router.public_ip ? ' • ' + escapeHtml(router.public_ip) : ''}</span>
+                            <div class="flex items-center gap-2 shrink-0 pt-1">
+                                ${canViewClients ? `
+                                    <a href="${escapeHtml(router.clients_url)}"
+                                       class="rounded-lg border border-indigo-500/30 bg-indigo-500/15 px-2.5 py-1 text-xs font-medium text-indigo-300">
+                                        Client (${escapeHtml(router.clients_count ?? 0)})
+                                    </a>
+                                ` : ''}
+                                <a href="${escapeHtml(router.detail_url)}"
+                                   class="rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 py-1 text-xs font-medium text-zinc-200">
+                                    Detail →
+                                </a>
+                            </div>
                         </div>
                     </div>
                 `;

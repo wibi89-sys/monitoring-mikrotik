@@ -77,7 +77,7 @@
                         @if ($canViewClients)
                             <a href="{{ route('routers.clients.index', $router) }}"
                                class="rounded-xl border border-indigo-500/30 bg-indigo-500/15 px-3 py-2 text-xs font-medium text-indigo-300 text-center">
-                                Client LAN
+                                Client LAN ({{ $router->clients_count }})
                             </a>
                         @endif
                         @if ($canViewDashboard)
@@ -182,7 +182,7 @@
                                     @if ($canViewClients)
                                         <a href="{{ route('routers.clients.index', $router) }}"
                                            class="rounded-lg border border-indigo-500/30 bg-indigo-500/15 px-2.5 py-1.5 text-xs font-medium text-indigo-300 hover:bg-indigo-500/25 transition">
-                                            Client LAN
+                                            Client LAN ({{ $router->clients_count }})
                                         </a>
                                     @endif
                                     @if ($canViewDashboard)

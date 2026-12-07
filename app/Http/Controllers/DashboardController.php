@@ -37,6 +37,7 @@ class DashboardController extends Controller
     {
         $routers = $user->accessibleRouters()
             ->with(['latestMetric', 'isps'])
+            ->withCount('clients')
             ->orderByRaw("CASE WHEN status = 'offline' THEN 0 ELSE 1 END")
             ->orderBy('router_name')
             ->get();
@@ -59,6 +60,8 @@ class DashboardController extends Controller
                 'uptime' => $metric?->uptime,
                 'rx_formatted' => $metric !== null ? RouterMetric::formatBps($metric->rx_bps) : '-',
                 'tx_formatted' => $metric !== null ? RouterMetric::formatBps($metric->tx_bps) : '-',
+                'clients_count' => $router->clients_count,
+                'clients_url' => route('routers.clients.index', $router),
                 'detail_url' => route('routers.show', $router),
                 'isps' => $router->isps->map(fn (RouterIsp $isp): array => [
                     'id' => $isp->id,

@@ -64,6 +64,24 @@
         </div>
     </div>
 
+    {{-- Sub-navigasi Halaman Router --}}
+    <div class="flex items-center gap-2 overflow-x-auto pb-1 mb-5 sm:mb-6 border-b border-zinc-800/80">
+        <a href="{{ route('routers.show', $router) }}"
+           class="px-3.5 py-2 rounded-t-xl text-xs font-semibold whitespace-nowrap border-b-2 border-cyan-400 text-white bg-zinc-900/80">
+            Detail &amp; Grafik
+        </a>
+        @if ($canViewClients)
+            <a href="{{ route('routers.clients.index', $router) }}"
+               class="px-3.5 py-2 rounded-t-xl text-xs font-medium whitespace-nowrap border-b-2 border-transparent text-indigo-300 hover:text-white hover:bg-zinc-900/50 transition">
+                Client LAN ({{ $router->clients_count ?? 0 }})
+            </a>
+        @endif
+        <a href="#static-hosts-section"
+           class="px-3.5 py-2 rounded-t-xl text-xs font-medium whitespace-nowrap border-b-2 border-transparent text-zinc-400 hover:text-white hover:bg-zinc-900/50 transition">
+            IP Statis ({{ $router->hosts->count() }})
+        </a>
+    </div>
+
     {{-- Summary KPI Cards --}}
     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-5 sm:mb-6">
         <div class="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4 sm:p-5">

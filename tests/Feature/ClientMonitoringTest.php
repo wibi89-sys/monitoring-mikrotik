@@ -171,4 +171,96 @@ class ClientMonitoringTest extends TestCase
         $this->assertDatabaseMissing('router_client_activities', ['domain' => 'old.example.com']);
         $this->assertDatabaseHas('router_client_activities', ['domain' => 'new.example.com']);
     }
+
+    public function test_global_client_lan_menu_shows_accessible_clients_and_enforces_rbac(): void
+    {
+        $admin = $this->createAdmin();
+
+        $routerA = Router::query()->create([
+            'router_name' => 'LADUTA',
+            'location' => 'Serang',
+            'api_token' => Router::generateApiToken(),
+            'status' => 'online',
+        ]);
+        $routerB = Router::query()->create([
+            'router_name' => 'Cabang-B',
+            'location' => 'Cilegon',
+            'api_token' => Router::generateApiToken(),
+            'status' => 'online',
+        ]);
+
+        RouterClient::query()->create([
+            'router_id' => $routerA->id,
+            'ip_address' => '192.168.0.21',
+            'mac_address' => 'AA:BB:CC:00:00:01',
+            'hostname' => 'PC-Resepsionis',
+            'lease_status' => 'bound',
+            'bandwidth_limit' => '2M/2M',
+        ]);
+        RouterClient::query()->create([
+            'router_id' => $routerB->id,
+            'ip_address' => '10.10.0.50',
+            'mac_address' => 'AA:BB:CC:00:00:02',
+            'hostname' => 'PC-Cabang-B',
+            'lease_status' => 'bound',
+        ]);
+
+        // Admin sees Client LAN link on dashboard and both routers' clients on /clients
+        $this->actingAs($admin)
+            ->get('/')
+            ->assertOk()
+            ->assertSee('href="'.route('clients.index').'"', false)
+            ->assertSee('Client LAN (1)');
+
+        $this->actingAs($admin)
+            ->get('/clients')
+            ->assertOk()
+            ->assertSee('PC-Resepsionis')
+            ->assertSee('PC-Cabang-B');
+
+        $this->actingAs($admin)
+            ->get('/clients?filter=limited')
+            ->assertOk()
+            ->assertSee('PC-Resepsionis')
+            ->assertDontSee('PC-Cabang-B');
+
+        // Operator with view_clients on routerA only sees routerA client
+        $operator = User::query()->create([
+            'name' => 'Operator A',
+            'email' => 'op-a@mikrotik.local',
+            'password' => Hash::make('password123'),
+            'role' => User::ROLE_OPERATOR,
+            'permissions' => ['view_dashboard', 'view_clients'],
+        ]);
+        $operator->routers()->attach($routerA->id);
+
+        $this->actingAs($operator)
+            ->get('/clients')
+            ->assertOk()
+            ->assertSee('PC-Resepsionis')
+            ->assertDontSee('PC-Cabang-B');
+
+        $this->actingAs($operator)
+            ->get("/clients?router_id={$routerB->id}")
+            ->assertForbidden();
+
+        // Operator without view_clients gets 403 and no /clients nav link
+        $noClientOperator = User::query()->create([
+            'name' => 'Viewer Only',
+            'email' => 'viewer-only@mikrotik.local',
+            'password' => Hash::make('password123'),
+            'role' => User::ROLE_OPERATOR,
+            'permissions' => ['view_dashboard'],
+        ]);
+        $noClientOperator->routers()->attach($routerA->id);
+
+        $this->actingAs($noClientOperator)
+            ->get('/')
+            ->assertOk()
+            ->assertDontSee('href="'.route('clients.index').'"', false);
+
+        $this->actingAs($noClientOperator)
+            ->get('/clients')
+            ->assertForbidden();
+    }
 }
