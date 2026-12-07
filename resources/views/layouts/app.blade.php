@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>@yield('title', 'Dashboard') — {{ config('app.name', 'Monitoring Mikrotik') }}</title>
+    <title>@yield('title', 'Dashboard') — {{ $appBranding['app_name'] ?? config('app.name', 'Monitoring Mikrotik') }}</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="min-h-screen bg-zinc-950 text-zinc-100 antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
@@ -33,8 +33,10 @@
                                 </svg>
                             </span>
                             <div class="truncate">
-                                <span class="text-sm font-semibold tracking-tight text-white block leading-tight truncate">Monitoring Mikrotik</span>
-                                <span class="text-[11px] text-zinc-400 hidden sm:block leading-tight">NOC Multi-Router &amp; ISP</span>
+                                <span class="text-sm font-semibold tracking-tight text-white block leading-tight truncate">{{ $appBranding['app_name'] ?? 'Monitoring Mikrotik' }}</span>
+                                @if (! empty($appBranding['app_tagline']))
+                                    <span class="text-[11px] text-zinc-400 hidden sm:block leading-tight truncate">{{ $appBranding['app_tagline'] }}</span>
+                                @endif
                             </div>
                         </a>
 
@@ -167,6 +169,15 @@
 
             @yield('content')
         </main>
+
+        @if (! empty($appBranding['app_credit']))
+            <footer class="border-t border-zinc-800/70 bg-zinc-950/60 py-3.5 px-3 sm:px-6 lg:px-8">
+                <div class="mx-auto max-w-7xl flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-zinc-500">
+                    <span class="text-center sm:text-left">{{ $appBranding['app_credit'] }}</span>
+                    <span class="font-mono text-[11px] text-zinc-600">{{ $appBranding['app_name'] ?? 'Monitoring Mikrotik' }}</span>
+                </div>
+            </footer>
+        @endif
     </div>
 
     @stack('scripts')

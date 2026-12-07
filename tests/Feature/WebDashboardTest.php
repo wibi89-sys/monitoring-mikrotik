@@ -179,4 +179,39 @@ class WebDashboardTest extends TestCase
 
         Http::assertSentCount(1);
     }
+
+    public function test_application_branding_and_texts_can_be_customized_from_settings(): void
+    {
+        $admin = $this->createAdmin();
+
+        $this->actingAs($admin)->put('/settings', [
+            'app_name' => 'Ditjenpas NetWatch',
+            'app_tagline' => 'Sistem Monitoring Jaringan Kanwil',
+            'app_credit' => '© 2026 Tim IT Ditjenpas Banten',
+            'login_subtitle' => 'Silakan masuk menggunakan akun NOC resmi',
+            'dashboard_title' => 'Pusat Pantau Router Banten',
+            'dashboard_subtitle' => 'Pantauan realtime seluruh UPT & cabang',
+            'offline_timeout_minutes' => 3,
+            'isp_down_threshold' => 2,
+            'alert_cooldown_minutes' => 5,
+            'notification_channel' => 'none',
+        ])->assertRedirect('/settings');
+
+        $this->actingAs($admin)
+            ->get('/')
+            ->assertOk()
+            ->assertSee('Ditjenpas NetWatch')
+            ->assertSee('Sistem Monitoring Jaringan Kanwil')
+            ->assertSee('© 2026 Tim IT Ditjenpas Banten')
+            ->assertSee('Pusat Pantau Router Banten')
+            ->assertSee('Pantauan realtime seluruh UPT & cabang');
+
+        $this->post('/logout');
+
+        $this->get('/login')
+            ->assertOk()
+            ->assertSee('Ditjenpas NetWatch')
+            ->assertSee('Silakan masuk menggunakan akun NOC resmi')
+            ->assertSee('© 2026 Tim IT Ditjenpas Banten');
+    }
 }

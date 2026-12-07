@@ -18,9 +18,10 @@ class SettingController extends Controller
         abort_unless($user->hasPermission('manage_settings'), 403);
 
         $settings = Setting::query()->pluck('value', 'key');
+        $branding = Setting::branding();
 
         return view('settings.index', [
-            'settings' => [
+            'settings' => array_merge($branding, [
                 'offline_timeout_minutes' => $settings->get('offline_timeout_minutes', '3'),
                 'isp_down_threshold' => $settings->get('isp_down_threshold', '2'),
                 'alert_cooldown_minutes' => $settings->get('alert_cooldown_minutes', '5'),
@@ -30,7 +31,7 @@ class SettingController extends Controller
                 'fonnte_target' => $settings->get('fonnte_target', ''),
                 'telegram_bot_token' => $settings->get('telegram_bot_token', ''),
                 'telegram_chat_id' => $settings->get('telegram_chat_id', ''),
-            ],
+            ]),
         ]);
     }
 
@@ -40,7 +41,15 @@ class SettingController extends Controller
         $user = $request->user();
         abort_unless($user->hasPermission('manage_settings'), 403);
 
+        $brandingDefaults = Setting::brandingDefaults();
+
         $validated = $request->validate([
+            'app_name' => ['nullable', 'string', 'max:80'],
+            'app_tagline' => ['nullable', 'string', 'max:120'],
+            'app_credit' => ['nullable', 'string', 'max:200'],
+            'login_subtitle' => ['nullable', 'string', 'max:180'],
+            'dashboard_title' => ['nullable', 'string', 'max:120'],
+            'dashboard_subtitle' => ['nullable', 'string', 'max:200'],
             'offline_timeout_minutes' => ['required', 'integer', 'min:1', 'max:1440'],
             'isp_down_threshold' => ['nullable', 'integer', 'min:1', 'max:10'],
             'alert_cooldown_minutes' => ['nullable', 'integer', 'min:0', 'max:1440'],
@@ -54,6 +63,13 @@ class SettingController extends Controller
 
         foreach ($validated as $key => $value) {
             if (in_array($key, ['isp_down_threshold', 'alert_cooldown_minutes'], true) && $value === null) {
+                continue;
+            }
+
+            if (in_array($key, ['app_name', 'dashboard_title'], true)) {
+                $clean = trim((string) ($value ?? ''));
+                Setting::setValue($key, $clean !== '' ? $clean : $brandingDefaults[$key]);
+
                 continue;
             }
 
@@ -79,7 +95,8 @@ class SettingController extends Controller
                 ->with('error', 'Channel notifikasi masih nonaktif (none). Pilih Fonnte, Telegram, atau Both lalu simpan terlebih dahulu.');
         }
 
-        $message = '[TEST] Notifikasi Monitoring Mikrotik terhubung dengan baik pada '.now()->format('Y-m-d H:i:s').'.';
+        $appName = Setting::branding()['app_name'];
+        $message = "[TEST] Notifikasi {$appName} terhubung dengan baik pada ".now()->format('Y-m-d H:i:s').'.';
         $sent = $notificationService->sendMessage($message, null, $user->whatsapp_number);
 
         if (! $sent) {

@@ -4,8 +4,8 @@
 
 @section('content')
     <div class="mb-6">
-        <h1 class="text-2xl font-bold tracking-tight text-white">Pengaturan Sistem &amp; Notifikasi</h1>
-        <p class="text-sm text-zinc-400 mt-0.5">Konfigurasi batas timeout offline router dan integrasi WhatsApp (Fonnte) / Telegram</p>
+        <h1 class="text-2xl font-bold tracking-tight text-white">Pengaturan Aplikasi, Monitoring &amp; Notifikasi</h1>
+        <p class="text-sm text-zinc-400 mt-0.5">Kelola identitas aplikasi, credit footer, batas timeout, dan integrasi WhatsApp / Telegram</p>
     </div>
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -13,6 +13,63 @@
             <form method="POST" action="{{ route('settings.update') }}" class="space-y-6">
                 @csrf
                 @method('PUT')
+
+                <div>
+                    <h2 class="text-sm font-semibold text-white mb-1">Identitas, Credit &amp; Teks Aplikasi</h2>
+                    <p class="text-xs text-zinc-400 mb-4">Mengubah nama aplikasi, subjudul, credit footer, dan keterangan di halaman login maupun dashboard.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label for="app_name" class="block text-sm text-zinc-300 mb-1.5">Nama Aplikasi</label>
+                            <input id="app_name" name="app_name" type="text" maxlength="80"
+                                   value="{{ old('app_name', $settings['app_name'] ?? 'Monitoring Mikrotik') }}"
+                                   placeholder="Monitoring Mikrotik"
+                                   class="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-white focus:border-cyan-500 focus:outline-none">
+                        </div>
+
+                        <div>
+                            <label for="app_tagline" class="block text-sm text-zinc-300 mb-1.5">Subjudul Header (Tagline)</label>
+                            <input id="app_tagline" name="app_tagline" type="text" maxlength="120"
+                                   value="{{ old('app_tagline', $settings['app_tagline'] ?? '') }}"
+                                   placeholder="NOC Multi-Router & ISP"
+                                   class="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-white focus:border-cyan-500 focus:outline-none">
+                        </div>
+
+                        <div class="sm:col-span-2">
+                            <label for="app_credit" class="block text-sm text-zinc-300 mb-1.5">Teks Credit / Footer Aplikasi</label>
+                            <input id="app_credit" name="app_credit" type="text" maxlength="200"
+                                   value="{{ old('app_credit', $settings['app_credit'] ?? '') }}"
+                                   placeholder="© 2026 Monitoring Mikrotik • Tim IT / NOC"
+                                   class="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-white focus:border-cyan-500 focus:outline-none">
+                            <p class="mt-1 text-xs text-zinc-500">Tampil di footer seluruh halaman dan bawah form login (kosongkan jika tidak ingin menampilkan footer).</p>
+                        </div>
+
+                        <div>
+                            <label for="dashboard_title" class="block text-sm text-zinc-300 mb-1.5">Judul Halaman Dashboard</label>
+                            <input id="dashboard_title" name="dashboard_title" type="text" maxlength="120"
+                                   value="{{ old('dashboard_title', $settings['dashboard_title'] ?? 'NOC Monitoring Dashboard') }}"
+                                   placeholder="NOC Monitoring Dashboard"
+                                   class="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-white focus:border-cyan-500 focus:outline-none">
+                        </div>
+
+                        <div>
+                            <label for="dashboard_subtitle" class="block text-sm text-zinc-300 mb-1.5">Deskripsi Dashboard</label>
+                            <input id="dashboard_subtitle" name="dashboard_subtitle" type="text" maxlength="200"
+                                   value="{{ old('dashboard_subtitle', $settings['dashboard_subtitle'] ?? '') }}"
+                                   placeholder="Status realtime router MikroTik dan konektivitas multi-ISP"
+                                   class="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-white focus:border-cyan-500 focus:outline-none">
+                        </div>
+
+                        <div class="sm:col-span-2">
+                            <label for="login_subtitle" class="block text-sm text-zinc-300 mb-1.5">Keterangan Halaman Login</label>
+                            <input id="login_subtitle" name="login_subtitle" type="text" maxlength="180"
+                                   value="{{ old('login_subtitle', $settings['login_subtitle'] ?? '') }}"
+                                   placeholder="Masuk ke NOC Dashboard untuk memantau router & ISP"
+                                   class="w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2.5 text-sm text-white focus:border-cyan-500 focus:outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <hr class="border-zinc-800">
 
                 <div>
                     <h2 class="text-sm font-semibold text-white mb-3">Monitoring, Anti-Flapping &amp; Timeout</h2>

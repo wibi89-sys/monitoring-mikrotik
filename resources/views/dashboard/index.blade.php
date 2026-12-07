@@ -8,8 +8,10 @@
     @endphp
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4 mb-5 sm:mb-6">
         <div>
-            <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">NOC Monitoring Dashboard</h1>
-            <p class="text-xs sm:text-sm text-zinc-400 mt-0.5">Status realtime router MikroTik dan konektivitas multi-ISP</p>
+            <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">{{ $appBranding['dashboard_title'] ?? 'NOC Monitoring Dashboard' }}</h1>
+            @if (! empty($appBranding['dashboard_subtitle']))
+                <p class="text-xs sm:text-sm text-zinc-400 mt-0.5">{{ $appBranding['dashboard_subtitle'] }}</p>
+            @endif
         </div>
 
         <div class="flex items-center justify-between sm:justify-end gap-2 sm:gap-3">

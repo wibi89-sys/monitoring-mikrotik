@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Masuk — {{ config('app.name', 'Monitoring Mikrotik') }}</title>
+    <title>Masuk — {{ $appBranding['app_name'] ?? config('app.name', 'Monitoring Mikrotik') }}</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="min-h-screen bg-zinc-950 text-zinc-100 antialiased flex items-center justify-center p-4">
@@ -15,8 +15,10 @@
                         <path stroke-linecap="round" stroke-linejoin="round" d="M8.288 15.038a5.25 5.25 0 0 1 7.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 0 1 1.06 0Z" />
                     </svg>
                 </div>
-                <h1 class="text-xl font-semibold tracking-tight text-white">Monitoring Mikrotik</h1>
-                <p class="mt-1 text-sm text-zinc-400">Masuk ke NOC Dashboard untuk memantau router &amp; ISP</p>
+                <h1 class="text-xl font-semibold tracking-tight text-white">{{ $appBranding['app_name'] ?? 'Monitoring Mikrotik' }}</h1>
+                @if (! empty($appBranding['login_subtitle']))
+                    <p class="mt-1 text-sm text-zinc-400">{{ $appBranding['login_subtitle'] }}</p>
+                @endif
             </div>
 
             @if ($errors->any())
@@ -54,6 +56,9 @@
                 </button>
             </form>
         </div>
+        @if (! empty($appBranding['app_credit']))
+            <p class="mt-4 text-center text-xs text-zinc-500">{{ $appBranding['app_credit'] }}</p>
+        @endif
     </div>
 </body>
 </html>

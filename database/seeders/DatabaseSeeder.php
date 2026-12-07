@@ -27,7 +27,7 @@ class DatabaseSeeder extends Seeder
             ],
         );
 
-        $defaultSettings = [
+        $defaultSettings = array_merge([
             'offline_timeout_minutes' => '3',
             'isp_down_threshold' => '2',
             'alert_cooldown_minutes' => '5',
@@ -37,7 +37,7 @@ class DatabaseSeeder extends Seeder
             'fonnte_target' => '',
             'telegram_bot_token' => '',
             'telegram_chat_id' => '',
-        ];
+        ], Setting::brandingDefaults());
 
         foreach ($defaultSettings as $key => $value) {
             Setting::query()->firstOrCreate(
